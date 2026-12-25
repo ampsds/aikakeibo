@@ -364,7 +364,7 @@ async function onCredential(resp) {
     if (data.error) return backToLogin(errorText(data));
     startWithData(data);
   } catch (err) {
-    backToLogin("データを読み込めませんでした（" + err.message + "）");
+    backToLogin("データを読み込めませんでした（" + err.message + "）。GASの「実行数」でエラーを確認してください。CONFIGのGAS_URLが、いま動いているデプロイのURL（/exec）と同じかも確かめてください。");
   }
 }
 
@@ -372,6 +372,7 @@ function errorText(d) {
   if (d.error === "forbidden") return `${d.email} は、このダッシュボードを見られるアカウントに登録されていません。`;
   if (d.error === "unauthorized") return "ログインの確認ができませんでした。もう一度ログインしてください。";
   if (d.error === "server_not_configured") return "GASの設定（スクリプト プロパティ）がまだです。";
+  if (d.error === "server_error") return "GASでエラーが起きました：" + (d.message || "");
   return "エラー：" + d.error;
 }
 
