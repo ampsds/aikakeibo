@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>わが家の家計ダッシュボード</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+/* ===== 色と面（ライト／ダーク） ===== */
+:root {
+  color-scheme: light;
+  --bg:            #f4f5f7;
+  --surface-1:     #ffffff;
+  --surface-2:     #f7f8fa;
+  --border:        #e4e6ea;
+  --grid:          #eceef1;
+  --text-primary:  #191919;
+  --text-secondary:#666666;
+  --accent:        #257de0;
+  --up:            #c0392b;   /* 支出が増えた（悪化） */
+  --down:          #0a7d1f;   /* 支出が減った（改善） */
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
+  --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg:            #111111;
+    --surface-1:     #191919;
+    --surface-2:     #222222;
+    --border:        #2e2e2e;
+    --grid:          #2a2a2a;
+    --text-primary:  #efefef;
+    --text-secondary:#9c9c9c;
+    --accent:        #338ced;
+    --up:            #eb6263;
+    --down:          #0aac23;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05;
+    --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  font-size: 15px; line-height: 1.5;
+}
+.wrap { max-width: 960px; margin: 0 auto; padding: 16px 14px 40px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+header h1 { font-size: 18px; margin: 0; font-weight: 700; }
+.who { font-size: 12px; color: var(--text-secondary); text-align: right; }
+.who button { margin-left: 6px; }
+button, select, input {
+  font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+}
+button { cursor: pointer; }
+button:disabled { opacity: .35; cursor: default; }
+
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 4px; }
+.card .sub { font-size: 12px; color: var(--text-secondary); margin: 0 0 12px; }
+
+/* 月の切り替え */
+.month-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 14px; }
+.month-nav .label { font-size: 20px; font-weight: 700; min-width: 9em; text-align: center; }
+.month-nav button { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 18px; }
+
+/* 数字のタイル */
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+@media (min-width: 720px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+.tile .k { font-size: 12px; color: var(--text-secondary); }
+.tile .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.tile .d { font-size: 12px; margin-top: 2px; color: var(--text-secondary); }
+.up { color: var(--up); } .down { color: var(--down); }
+
+.chart-box { position: relative; height: 280px; }
+.chart-box.tall { height: 320px; }
+
+/* 凡例 */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-secondary); margin: 0 0 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+/* カテゴリ別の横棒（HTMLで描く） */
+.catlist { display: grid; gap: 10px; }
+.catrow { display: grid; grid-template-columns: 7.5em 1fr 8.5em; gap: 10px; align-items: center; font-size: 13px; }
+.catrow .name { white-space: nowrap; }
+.catrow .bar { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+.catrow .bar b { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.catrow .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.catrow .amt small { display: block; font-size: 11px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.filters input { flex: 1; min-width: 140px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.items { color: var(--text-secondary); font-size: 12px; }
+.scroll { overflow-x: auto; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; margin-top: 10px; }
+
+/* ログイン画面 */
+#yearTable td, #yearTable th, #yMonthTable td, #trendTable td { white-space: nowrap; }
+#login { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+#login h1 { font-size: 22px; margin: 0; }
+#login p { color: var(--text-secondary); margin: 0; font-size: 14px; }
+.msg { padding: 12px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 14px; max-width: 420px; }
+.tabs { display: flex; gap: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 4px; margin-bottom: 14px; position: sticky; top: 8px; z-index: 5; }
+.tabs button { flex: 1; border: none; background: transparent; border-radius: 9px; padding: 8px 0; font-weight: 600; color: var(--text-secondary); }
+.tabs button[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.list-summary { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.list-summary .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.list-summary .k { font-size: 12px; color: var(--text-secondary); }
+.hidden { display: none !important; }
+.loading { text-align: center; color: var(--text-secondary); padding: 60px 0; }
+</style>
+</head>
+<body>
+
+<!-- ===== ログイン ===== -->
+<div id="login" class="wrap">
+  <h1>わが家の家計ダッシュボード</h1>
+  <p>家族のGoogleアカウントでログインしてください</p>
+  <div id="gbtn"></div>
+  <div id="loginMsg" class="msg hidden"></div>
+</div>
+
+<!-- ===== ダッシュボード ===== -->
+<div id="app" class="wrap hidden">
+  <header>
+    <h1>わが家の家計</h1>
+    <div class="who"><span id="whoEmail"></span><button id="logoutBtn" type="button">ログアウト</button></div>
+  </header>
+
+  <div id="loading" class="loading">読み込み中…</div>
+
+  <div id="main" class="hidden">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabDash" aria-selected="true" aria-controls="paneDash">今月</button>
+      <button type="button" role="tab" id="tabYear" aria-selected="false" aria-controls="paneYear">年間</button>
+      <button type="button" role="tab" id="tabFixed" aria-selected="false" aria-controls="paneFixed">固定費</button>
+      <button type="button" role="tab" id="tabList" aria-selected="false" aria-controls="paneList">明細</button>
+    </div>
+    <div class="month-nav" id="monthNav">
+      <button type="button" id="prevBtn" aria-label="前の月">‹</button>
+      <div class="label" id="monthLabel"></div>
+      <button type="button" id="nextBtn" aria-label="次の月">›</button>
+    </div>
+
+    <div id="paneDash" role="tabpanel" aria-labelledby="tabDash">
+    <div class="tiles">
+      <div class="tile"><div class="k">今月の支出</div><div class="v" id="tTotal"></div><div class="d" id="tCount"></div></div>
+      <div class="tile"><div class="k">前の月とくらべて</div><div class="v" id="tMom"></div><div class="d" id="tMomSub"></div></div>
+      <div class="tile"><div class="k">ふだんの月の平均</div><div class="v" id="tAvg"></div><div class="d" id="tAvgSub"></div></div>
+      <div class="tile"><div class="k">いちばん多いカテゴリ</div><div class="v" id="tTop" style="font-size:18px"></div><div class="d" id="tTopSub"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>月ごとの推移</h2>
+      <p class="sub">選んだ月までの12か月。固定費とカテゴリ別の支出を積み上げています（医療費・趣味費・水光熱通信費は「その他」）</p>
+      <div class="legend" id="trendLegend"></div>
+      <div class="chart-box tall"><canvas id="trendChart" aria-label="月ごとの支出の推移"></canvas></div>
+      <details>
+        <summary>表で見る</summary>
+        <div class="scroll"><table id="trendTable"></table></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>カテゴリ別（<span id="catMonth"></span>）</h2>
+      <p class="sub">金額の右下は前の月との差</p>
+      <div class="catlist" id="catList"></div>
+    </div>
+
+    <div class="card">
+      <h2>カテゴリごとの推移</h2>
+      <div class="filters">
+        <select id="catSelect" aria-label="カテゴリを選ぶ"></select>
+      </div>
+      <div class="chart-box"><canvas id="catChart" aria-label="カテゴリごとの支出の推移"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>よく使ったお店（<span id="storeMonth"></span>）</h2>
+      <div class="scroll"><table id="storeTable"></table></div>
+    </div>
+
+    </div>
+
+    <div id="paneYear" role="tabpanel" aria-labelledby="tabYear" class="hidden">
+    <div class="month-nav">
+      <button type="button" id="yPrevBtn" aria-label="前の年">‹</button>
+      <div class="label" id="yearLabel"></div>
+      <button type="button" id="yNextBtn" aria-label="次の年">›</button>
+    </div>
+
+    <div class="tiles">
+      <div class="tile"><div class="k">年間の支出</div><div class="v" id="yExp"></div><div class="d" id="yExpSub"></div></div>
+      <div class="tile"><div class="k">年間の収入</div><div class="v" id="yInc"></div><div class="d" id="yIncSub"></div></div>
+      <div class="tile"><div class="k">年間の収支</div><div class="v" id="yBal"></div><div class="d" id="yBalSub"></div></div>
+      <div class="tile"><div class="k">前年の同じ時期と比べて</div><div class="v" id="yYoy"></div><div class="d" id="yYoySub"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>月ごとの収入と支出（<span id="yMonthTitle"></span>）</h2>
+      <p class="sub" id="yIncNote"></p>
+      <div class="legend" id="yMonthLegend"></div>
+      <div class="chart-box"><canvas id="yMonthChart" aria-label="月ごとの収入と支出"></canvas></div>
+      <details>
+        <summary>表で見る</summary>
+        <div class="scroll"><table id="yMonthTable"></table></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>年ごとの累計</h2>
+      <p class="sub">1月からの積み上げ。同じ時期に、前の年より多いか少ないかが分かります</p>
+      <div class="filters">
+        <select id="cumMode" aria-label="表示する値">
+          <option value="exp">支出の累計</option>
+          <option value="bal">収支の累計</option>
+        </select>
+      </div>
+      <div class="legend" id="cumLegend"></div>
+      <div class="chart-box"><canvas id="cumChart" aria-label="年ごとの累計"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>カテゴリ別（<span id="yCatTitle"></span>）</h2>
+      <p class="sub">金額の右下は前の年との差</p>
+      <div class="catlist" id="yCatList"></div>
+    </div>
+
+    <div class="card">
+      <h2>年ごとの一覧</h2>
+      <div class="scroll"><table id="yearTable"></table></div>
+    </div>
+    </div>
+
+    <div id="paneFixed" role="tabpanel" aria-labelledby="tabFixed" class="hidden">
+    <div class="tiles">
+      <div class="tile"><div class="k">毎月の固定費（月あたり）</div><div class="v" id="fMonthly"></div><div class="d" id="fMonthlySub"></div></div>
+      <div class="tile"><div class="k">1年間の固定費</div><div class="v" id="fYearly"></div><div class="d" id="fYearlySub"></div></div>
+      <div class="tile"><div class="k">支出に占める固定費</div><div class="v" id="fShare"></div><div class="d" id="fShareSub"></div></div>
+      <div class="tile"><div class="k">近い見直し日</div><div class="v" id="fReview" style="font-size:18px"></div><div class="d" id="fReviewSub"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>区分ごと（月あたり）</h2>
+      <p class="sub">年1回などの支払いは、12か月で割った金額です</p>
+      <div class="catlist" id="fGroupList"></div>
+    </div>
+
+    <div class="card">
+      <h2>今の固定費</h2>
+      <p class="sub" id="fListNote"></p>
+      <div class="scroll"><table id="fTable"></table></div>
+    </div>
+
+    <div class="card">
+      <h2>これからの支払い（毎月以外）</h2>
+      <p class="sub">今月から3か月先まで</p>
+      <div class="scroll"><table id="fUpcoming"></table></div>
+    </div>
+
+    <div class="card">
+      <h2>金額の変更・終了の履歴</h2>
+      <div class="scroll"><table id="fHistory"></table></div>
+    </div>
+    </div>
+
+    <div id="paneList" role="tabpanel" aria-labelledby="tabList" class="hidden">
+    <div class="card">
+      <div class="list-summary"><div><div class="k">合計</div><div class="v" id="listTotal"></div></div><div class="k" id="listCount"></div></div>
+      <h2>明細（<span id="listMonth"></span>）</h2>
+      <div class="filters">
+        <select id="listCat" aria-label="カテゴリで絞り込む"></select>
+        <input id="listQuery" type="search" placeholder="店名・品目で検索">
+      </div>
+      <div class="scroll"><table id="listTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>この月の固定費</h2>
+      <div class="scroll"><table id="listFixed"></table></div>
+    </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 設定：ここの2つだけ書き換えてください
+// ============================================================
+const CONFIG = {
+  CLIENT_ID: "ここにOAuthクライアントID.apps.googleusercontent.com",
+  GAS_URL:   "https://script.google.com/macros/s/ここにデプロイID/exec",
+};
+
+// ============================================================
+// 状態
+// ============================================================
+const SLOT_CATS = ["固定費", "食費", "日用品", "ベビー費", "雑費", "車費", "服・美容費", "その他"];
+const OTHER_OF  = ["医療費", "趣味費", "水光熱通信費"];   // グラフで「その他」にまとめるカテゴリ
+let FIXED = [];         // 固定費シートの行（1行＝その金額だった期間）
+let CATS = [];          // GASから届くカテゴリ（9個）
+let ROWS = [];          // { date, ym, store, total, cats:[...], items }
+let MONTHS = [];        // データのある月 "YYYY-MM"（古い順、すき間は埋める）
+let idx = 0;            // 表示中の月（MONTHSの添字）
+let idToken = null;
+let trendChart = null, catChart = null, yMonthChart = null, cumChart = null;
+let INCOME = [];        // { date, ym, name, amount, kind }
+let YEARS = [];         // データのある年（古い順）
+let yIdx = 0;           // 表示中の年
+let TAB = "dash";
+
+const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
+const ymLabel = ym => { const [y, m] = ym.split("-"); return `${y}年${Number(m)}月`; };
+const ymShort = ym => { const [y, m] = ym.split("-"); return `${String(y).slice(2)}/${Number(m)}`; };
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+// ============================================================
+// ログイン
+// ============================================================
+window.addEventListener("load", () => {
+  if (window.__DEMO__) { startWithData(window.__DEMO__); return; }
+  waitForGoogle(() => {
+    google.accounts.id.initialize({
+      client_id: CONFIG.CLIENT_ID,
+      callback: onCredential,
+      auto_select: true,
+      cancel_on_tap_outside: false,
+    });
+    google.accounts.id.renderButton($("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
+    google.accounts.id.prompt();
+  });
+});
+
+function waitForGoogle(fn, tries = 0) {
+  if (window.google && google.accounts && google.accounts.id) return fn();
+  if (tries > 100) return showLoginMsg("Googleログインを読み込めませんでした。ページを再読み込みしてください。");
+  setTimeout(() => waitForGoogle(fn, tries + 1), 100);
+}
+
+function showLoginMsg(t) { const m = $("loginMsg"); m.textContent = t; m.classList.remove("hidden"); }
+
+async function onCredential(resp) {
+  idToken = resp.credential;
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("loading").classList.remove("hidden");
+  $("main").classList.add("hidden");
+  try {
+    const url = CONFIG.GAS_URL + "?page=dashboard&id_token=" + encodeURIComponent(idToken);
+    const res = await fetch(url, { method: "GET", redirect: "follow" });
+    const data = await res.json();
+    if (data.error) return backToLogin(errorText(data));
+    startWithData(data);
+  } catch (err) {
+    backToLogin("データを読み込めませんでした（" + err.message + "）");
+  }
+}
+
+function errorText(d) {
+  if (d.error === "forbidden") return `${d.email} は、このダッシュボードを見られるアカウントに登録されていません。`;
+  if (d.error === "unauthorized") return "ログインの確認ができませんでした。もう一度ログインしてください。";
+  if (d.error === "server_not_configured") return "GASの設定（スクリプト プロパティ）がまだです。";
+  return "エラー：" + d.error;
+}
+
+function backToLogin(msg) {
+  idToken = null;
+  $("app").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  showLoginMsg(msg);
+}
+
+$("logoutBtn").addEventListener("click", () => {
+  if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+  ROWS = []; backToLogin("ログアウトしました。");
+});
+
+// ============================================================
+// データの準備
+// ============================================================
+function startWithData(data) {
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  CATS = data.categories;
+  ROWS = (data.rows || [])
+    .filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.date))
+    .map(r => ({ ...r, ym: r.date.slice(0, 7) }));
+  $("whoEmail").textContent = data.email || "";
+  FIXED = (data.fixed || []).map(f => ({ ...f, start: f.start || "", end: f.end || "" }));
+  INCOME = (data.income || [])
+    .filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.date))
+    .map(r => ({ ...r, ym: r.date.slice(0, 7) }));
+
+  if (ROWS.length === 0) {
+    $("loading").textContent = "まだデータがありません。";
+    return;
+  }
+
+  // データのある最初の月〜最後の月（今月を超えない）までを、すき間なく並べる
+  const now = new Date(); const thisYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const yms = ROWS.map(r => r.ym).filter(ym => ym <= thisYm).sort();
+  MONTHS = monthRange(yms[0], yms[yms.length - 1]);
+  idx = MONTHS.length - 1;
+  // 記録のある年だけ（読み取りミスで紛れた古い年が1件だけ、なども表示はされます）
+  YEARS = [...new Set(ROWS.map(r => r.ym).concat(INCOME.map(r => r.ym)).filter(ym => ym <= thisYm).map(ym => ym.slice(0, 4)))].sort();
+  yIdx = YEARS.length - 1;
+
+  buildSelects();
+  $("loading").classList.add("hidden");
+  $("main").classList.remove("hidden");
+  render();
+  setTab({ "#list": "list", "#year": "year", "#fixed": "fixed" }[location.hash] || "dash");
+}
+
+function monthRange(a, b) {
+  const out = [];
+  let [y, m] = a.split("-").map(Number);
+  const [by, bm] = b.split("-").map(Number);
+  while (y < by || (y === by && m <= bm)) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
+// ============================================================
+// 固定費の計算
+// ============================================================
+const CYCLE_MONTHS = { "毎月": 1, "2か月ごと": 2, "半年ごと": 6, "年1回": 12 };
+const fixedEvery = f => CYCLE_MONTHS[f.cycle] || 1;
+/** その固定費の行が、その月に有効か（開始〜終了の間か） */
+const fixedActive = (f, ym) => (!f.start || f.start <= ym) && (!f.end || ym <= f.end);
+/** その月に支払いがあるか（頻度と支払月から） */
+function fixedPaidIn(f, ym) {
+  const every = fixedEvery(f);
+  if (every === 1) return true;
+  const anchor = f.payMonth || (f.start ? Number(f.start.slice(5, 7)) : 1);
+  const m = Number(ym.slice(5, 7));
+  return ((m - anchor) % every + every) % every === 0;
+}
+/** その月に計上する固定費（定額だけ。変動は家計簿に実際の金額を記録する） */
+const fixedItems = ym => FIXED.filter(f => f.kind !== "変動" && fixedActive(f, ym) && fixedPaidIn(f, ym));
+const fixedMonth = ym => fixedItems(ym).reduce((s, f) => s + f.amount, 0);
+/** 月あたりの金額（年1回なら12で割る） */
+const fixedPerMonth = f => f.amount / fixedEvery(f);
+const thisYmStr = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
+const addMonths = (ym, k) => { let [y, m] = ym.split("-").map(Number); m += k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${String(m).padStart(2, "0")}`; };
+
+/** 月ごと・カテゴリごとの合計 */
+function monthCatTotals(ym) {
+  const sums = new Array(CATS.length).fill(0);
+  let total = 0, count = 0;
+  ROWS.forEach(r => {
+    if (r.ym !== ym) return;
+    r.cats.forEach((v, i) => sums[i] += v);
+    total += r.total; count++;
+  });
+  const fixed = fixedMonth(ym);
+  return { sums, total, count, fixed, all: total + fixed };   // total＝家計簿の分（変動費）、all＝固定費込み
+}
+
+/** 9カテゴリ → 表示用8スロット */
+function toSlots(sums, fixed) {
+  return SLOT_CATS.map(name => {
+    if (name === "固定費") return fixed;
+    if (name === "その他") return OTHER_OF.reduce((s, c) => s + (sums[CATS.indexOf(c)] || 0), 0);
+    return sums[CATS.indexOf(name)] || 0;
+  });
+}
+
+function buildSelects() {
+  const opts = CATS.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  $("catSelect").innerHTML = `<option value="__all">合計（固定費込み）</option><option value="__fixed">固定費</option>` + opts;
+  $("listCat").innerHTML = `<option value="__all">すべてのカテゴリ</option>` + opts;
+  $("catSelect").addEventListener("change", renderCatChart);
+  $("listCat").addEventListener("change", renderList);
+  $("listQuery").addEventListener("input", renderList);
+  $("tabDash").addEventListener("click", () => setTab("dash"));
+  $("tabList").addEventListener("click", () => setTab("list"));
+  $("tabYear").addEventListener("click", () => setTab("year"));
+  $("tabFixed").addEventListener("click", () => setTab("fixed"));
+  $("yPrevBtn").addEventListener("click", () => { if (yIdx > 0) { yIdx--; renderYear(); } });
+  $("yNextBtn").addEventListener("click", () => { if (yIdx < YEARS.length - 1) { yIdx++; renderYear(); } });
+  $("cumMode").addEventListener("change", renderCum);
+  $("prevBtn").addEventListener("click", () => { if (idx > 0) { idx--; render(); } });
+  $("nextBtn").addEventListener("click", () => { if (idx < MONTHS.length - 1) { idx++; render(); } });
+}
+
+// ============================================================
+// 描画
+// ============================================================
+function render() {
+  const ym = MONTHS[idx];
+  $("monthLabel").textContent = ymLabel(ym);
+  $("prevBtn").disabled = idx === 0;
+  $("nextBtn").disabled = idx === MONTHS.length - 1;
+  ["catMonth", "storeMonth", "listMonth"].forEach(id => $(id).textContent = ymLabel(ym));
+  renderTiles();
+  renderTrend();
+  renderCats();
+  renderCatChart();
+  renderStores();
+  renderList();
+}
+
+function setTab(t) {
+  TAB = ["dash", "year", "fixed", "list"].includes(t) ? t : "dash";
+  const panes = { dash: "paneDash", year: "paneYear", fixed: "paneFixed", list: "paneList" };
+  const tabs  = { dash: "tabDash",  year: "tabYear",  fixed: "tabFixed",  list: "tabList" };
+  Object.keys(panes).forEach(k => {
+    $(tabs[k]).setAttribute("aria-selected", k === TAB);
+    $(panes[k]).classList.toggle("hidden", k !== TAB);
+  });
+  $("monthNav").classList.toggle("hidden", TAB === "year" || TAB === "fixed");   // 年間・固定費タブは月の切り替えを使わない
+  history.replaceState(null, "", { dash: "#dashboard", year: "#year", fixed: "#fixed", list: "#list" }[TAB]);
+  if (TAB === "dash") { if (trendChart) trendChart.resize(); if (catChart) catChart.resize(); }
+  if (TAB === "year") renderYear();
+  if (TAB === "fixed") renderFixed();
+  window.scrollTo({ top: 0 });
+}
+
+function window12() { return MONTHS.slice(Math.max(0, idx - 11), idx + 1); }
+
+function renderTiles() {
+  const ym = MONTHS[idx];
+  const cur = monthCatTotals(ym);
+  $("tTotal").textContent = yen(cur.all);
+  $("tCount").textContent = FIXED.length ? `変動費 ${yen(cur.total)}（${cur.count}件）＋固定費 ${yen(cur.fixed)}` : `${cur.count}件`;
+
+  if (idx > 0) {
+    const prev = monthCatTotals(MONTHS[idx - 1]);
+    const diff = cur.all - prev.all;
+    $("tMom").innerHTML = signed(diff, false);
+    $("tMomSub").textContent = prev.all > 0 ? `前の月 ${yen(prev.all)}（${diff >= 0 ? "+" : ""}${Math.round(diff / prev.all * 100)}%）` : `前の月 ${yen(prev.all)}`;
+  } else {
+    $("tMom").textContent = "—"; $("tMomSub").textContent = "前の月のデータなし";
+  }
+
+  // 記録のある月だけで平均する（記録をつけ忘れた月で平均が下がらないように）
+  const rec = window12().map(m => monthCatTotals(m)).filter(t => t.count > 0);
+  if (rec.length) {
+    const avg = rec.reduce((a, t) => a + t.all, 0) / rec.length;
+    $("tAvg").textContent = yen(avg);
+    const d = cur.all - avg;
+    $("tAvgSub").innerHTML = `記録のある${rec.length}か月の平均。今月は <span class="${d > 0 ? "up" : "down"}">${d >= 0 ? "＋" : "−"}${yen(Math.abs(d)).slice(1)}円</span>`;
+  } else { $("tAvg").textContent = "—"; $("tAvgSub").textContent = ""; }
+
+  let best = -1, bi = -1;
+  cur.sums.forEach((v, i) => { if (v > best) { best = v; bi = i; } });
+  if (best > 0) {
+    $("tTop").textContent = CATS[bi];
+    $("tTopSub").textContent = `${yen(best)}（変動費の${Math.round(best / cur.total * 100)}%）`;
+  } else { $("tTop").textContent = "—"; $("tTopSub").textContent = ""; }
+}
+
+function chartBase() {
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: css("--surface-1"), titleColor: css("--text-primary"), bodyColor: css("--text-primary"),
+        borderColor: css("--border"), borderWidth: 1, padding: 10, boxPadding: 4, usePointStyle: true,
+        callbacks: { label: c => ` ${c.dataset.label}：${yen(c.parsed.y)}` },
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: css("--text-secondary"), font: { size: 11 }, maxRotation: 0, autoSkip: true, autoSkipPadding: 6 }, border: { color: css("--border") } },
+      y: { beginAtZero: true, grid: { color: css("--grid") }, border: { display: false },
+           ticks: { color: css("--text-secondary"), font: { size: 11 }, maxTicksLimit: 6, callback: v => v >= 10000 ? (v / 10000) + "万" : v.toLocaleString() } },
+    },
+  };
+}
+
+function renderTrend() {
+  const w = window12();
+  const per = w.map(m => { const t = monthCatTotals(m); return toSlots(t.sums, t.fixed); });
+  const colors = SLOT_CATS.map((_, i) => css(`--s${i + 1}`));
+  const surface = css("--surface-1");
+
+  $("trendLegend").innerHTML = SLOT_CATS.map((c, i) => `<span><i style="background:${colors[i]}"></i>${c}</span>`).join("");
+
+  const datasets = SLOT_CATS.map((name, si) => ({
+    label: name,
+    data: per.map(p => p[si]),
+    backgroundColor: colors[si],
+    borderColor: surface,
+    borderWidth: { top: 2 },
+    borderSkipped: "bottom",
+    stack: "s",
+    maxBarThickness: 36,
+  }));
+
+  const opt = chartBase();
+  opt.scales.x.stacked = true; opt.scales.y.stacked = true;
+  opt.plugins.tooltip.filter = c => c.parsed.y > 0;
+  opt.plugins.tooltip.itemSort = (a, b) => b.parsed.y - a.parsed.y;
+  opt.plugins.tooltip.callbacks.footer = items => "合計：" + yen(items.reduce((s, c) => s + c.parsed.y, 0));
+  opt.onClick = (_, els) => { if (els.length) { idx = MONTHS.indexOf(w[els[0].index]); render(); } };
+
+  const data = { labels: w.map(ymShort), datasets };
+  if (trendChart) { trendChart.data = data; trendChart.options = opt; trendChart.update(); }
+  else trendChart = new Chart($("trendChart"), { type: "bar", data, options: opt });
+
+  // 表で見る
+  const head = `<tr><th>月</th><th class="num">固定費</th>${CATS.map(c => `<th class="num">${esc(c)}</th>`).join("")}<th class="num">合計</th></tr>`;
+  const body = w.slice().reverse().map(m => {
+    const t = monthCatTotals(m);
+    return `<tr><td>${ymLabel(m)}</td><td class="num">${t.fixed ? yen(t.fixed) : "—"}</td>${t.sums.map(v => `<td class="num">${v ? yen(v) : "—"}</td>`).join("")}<td class="num"><b>${yen(t.all)}</b></td></tr>`;
+  }).join("");
+  $("trendTable").innerHTML = head + body;
+}
+
+function renderCats() {
+  const cur = monthCatTotals(MONTHS[idx]);
+  const prev = idx > 0 ? monthCatTotals(MONTHS[idx - 1]) : null;
+  const max = Math.max(1, cur.fixed, ...cur.sums);
+  const order = CATS.map((c, i) => i).sort((a, b) => cur.sums[b] - cur.sums[a]);
+  let fixedRow = "";
+  if (FIXED.length) {
+    let fd = "";
+    if (prev) { const d = cur.fixed - prev.fixed; fd = d === 0 ? `<small style="color:var(--text-secondary)">±0</small>` : `<small class="${d > 0 ? "up" : "down"}">${d > 0 ? "＋" : "−"}${yen(Math.abs(d)).slice(1)}</small>`; }
+    fixedRow = `<div class="catrow"><div class="name"><b>固定費</b></div><div class="bar"><b style="width:${(cur.fixed / max * 100).toFixed(1)}%"></b></div><div class="amt">${yen(cur.fixed)}${fd}</div></div>`;
+  }
+  $("catList").innerHTML = fixedRow + order.map(i => {
+    const v = cur.sums[i];
+    let delta = "";
+    if (prev) {
+      const d = v - prev.sums[i];
+      if (d !== 0) delta = `<small class="${d > 0 ? "up" : "down"}">${d > 0 ? "＋" : "−"}${yen(Math.abs(d)).slice(1)}</small>`;
+      else delta = `<small style="color:var(--text-secondary)">±0</small>`;
+    }
+    return `<div class="catrow"><div class="name">${esc(CATS[i])}</div><div class="bar"><b style="width:${(v / max * 100).toFixed(1)}%"></b></div><div class="amt">${yen(v)}${delta}</div></div>`;
+  }).join("");
+}
+
+function renderCatChart() {
+  const w = window12();
+  const sel = $("catSelect").value;
+  const ci = CATS.indexOf(sel);
+  const vals = w.map(m => { const t = monthCatTotals(m); return ci >= 0 ? t.sums[ci] : sel === "__fixed" ? t.fixed : t.all; });
+  const label = ci >= 0 ? sel : sel === "__fixed" ? "固定費" : "合計";
+  const color = css("--accent");
+  const opt = chartBase();
+  opt.plugins.tooltip.callbacks.label = c => ` ${label}：${yen(c.parsed.y)}`;
+  const data = {
+    labels: w.map(ymShort),
+    datasets: [{
+      label, data: vals, backgroundColor: w.map((m, i) => i === w.length - 1 ? color : color + "88"),
+      borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 36,
+    }],
+  };
+  if (catChart) { catChart.data = data; catChart.options = opt; catChart.update(); }
+  else catChart = new Chart($("catChart"), { type: "bar", data, options: opt });
+}
+
+function normStore(s) {
+  // 「カネスエ 江南店」と「カネスエ」をまとめる程度のゆるい名寄せ
+  // 「江南店」「平和堂江南店」のような支店名の部分を外す
+  const parts = String(s).replace(/[\s　]+/g, " ").trim().split(" ");
+  const kept = parts.filter((t, i) => i === 0 || !/店$/.test(t));
+  return kept.join(" ");
+}
+
+function renderStores() {
+  const ym = MONTHS[idx];
+  const map = {};
+  ROWS.forEach(r => {
+    if (r.ym !== ym) return;
+    const k = normStore(r.store);
+    (map[k] = map[k] || { n: 0, sum: 0 });
+    map[k].n++; map[k].sum += r.total;
+  });
+  const list = Object.entries(map).sort((a, b) => b[1].sum - a[1].sum).slice(0, 8);
+  $("storeTable").innerHTML = list.length
+    ? `<tr><th>お店</th><th class="num">回数</th><th class="num">金額</th></tr>` +
+      list.map(([k, v]) => `<tr class="store-row" data-store="${esc(k)}" style="cursor:pointer"><td>${esc(k)} ›</td><td class="num">${v.n}回</td><td class="num">${yen(v.sum)}</td></tr>`).join("")
+    : `<tr><td style="color:var(--text-secondary)">この月のデータはありません</td></tr>`;
+}
+
+document.addEventListener("click", ev => {
+  const tr = ev.target.closest(".store-row");
+  if (!tr) return;
+  $("listCat").value = "__all";
+  $("listQuery").value = tr.dataset.store;
+  renderList(); setTab("list");
+});
+
+function renderListFixed(ym) {
+  const items = fixedItems(ym);
+  if (!FIXED.length) { $("listFixed").innerHTML = `<tr><td style="color:var(--text-secondary)">「固定費」シートに登録すると、ここに出ます</td></tr>`; return; }
+  if (!items.length) { $("listFixed").innerHTML = `<tr><td style="color:var(--text-secondary)">この月の固定費はありません</td></tr>`; return; }
+  $("listFixed").innerHTML = `<tr><th>名前</th><th>区分</th><th class="num">金額</th></tr>` +
+    items.sort((a, b) => b.amount - a.amount).map(f => `<tr><td>${esc(f.name)}<div class="items">${esc(f.cycle)}${f.payDay ? "・" + esc(f.payDay) + "日" : ""}${f.method ? "・" + esc(f.method) : ""}</div></td><td>${esc(f.group)}</td><td class="num">${yen(f.amount)}</td></tr>`).join("") +
+    `<tr><td><b>${items.length}件の合計</b></td><td></td><td class="num"><b>${yen(items.reduce((s, f) => s + f.amount, 0))}</b></td></tr>`;
+}
+
+function renderList() {
+  const ym = MONTHS[idx];
+  renderListFixed(ym);
+  const cat = $("listCat").value;
+  const ci = CATS.indexOf(cat);
+  const q = $("listQuery").value.trim().toLowerCase();
+  const rows = ROWS.filter(r => r.ym === ym)
+    .filter(r => ci < 0 || r.cats[ci] > 0)
+    .filter(r => !q || (r.store + " " + r.items).toLowerCase().includes(q))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const allSum = rows.reduce((s, r) => s + (ci >= 0 ? r.cats[ci] : r.total), 0);
+  $("listTotal").textContent = yen(allSum);
+  $("listCount").textContent = `${rows.length}件` + (ci >= 0 ? `（${cat}）` : "");
+  if (!rows.length) { $("listTable").innerHTML = `<tr><td style="color:var(--text-secondary)">該当する明細はありません</td></tr>`; return; }
+  const sum = rows.reduce((s, r) => s + (ci >= 0 ? r.cats[ci] : r.total), 0);
+  $("listTable").innerHTML =
+    `<tr><th>日付</th><th>お店・品目</th><th class="num">${ci >= 0 ? esc(cat) : "金額"}</th></tr>` +
+    rows.map(r => {
+      const catNames = r.cats.map((v, i) => v > 0 ? CATS[i] : null).filter(Boolean).join("・");
+      return `<tr><td class="num" style="text-align:left">${Number(r.date.slice(5, 7))}/${Number(r.date.slice(8))}</td>
+        <td>${esc(r.store)}<div class="items">${esc(catNames)}${r.items ? "｜" + esc(r.items) : ""}</div></td>
+        <td class="num">${yen(ci >= 0 ? r.cats[ci] : r.total)}</td></tr>`;
+    }).join("") +
+    `<tr><td></td><td><b>${rows.length}件の合計</b></td><td class="num"><b>${yen(sum)}</b></td></tr>`;
+}
+
+// ============================================================
+// 年間
+// ============================================================
+function yearExp(y, uptoMonth = 12) {
+  const sums = new Array(CATS.length).fill(0);
+  let total = 0, count = 0;
+  ROWS.forEach(r => {
+    if (r.date.slice(0, 4) !== y || Number(r.date.slice(5, 7)) > uptoMonth) return;
+    r.cats.forEach((v, i) => sums[i] += v); total += r.total; count++;
+  });
+  let fixed = 0;
+  for (let m = 1; m <= uptoMonth; m++) fixed += fixedMonth(`${y}-${String(m).padStart(2, "0")}`);
+  return { sums, varTotal: total, fixed, total: total + fixed, count };   // total は固定費込み
+}
+function yearInc(y, uptoMonth = 12) {
+  return INCOME.filter(r => r.date.slice(0, 4) === y && Number(r.date.slice(5, 7)) <= uptoMonth)
+               .reduce((s, r) => s + r.amount, 0);
+}
+const monthExp = ym => ROWS.filter(r => r.ym === ym).reduce((s, r) => s + r.total, 0) + fixedMonth(ym);   // 固定費込み
+const monthInc = ym => INCOME.filter(r => r.ym === ym).reduce((s, r) => s + r.amount, 0);
+const signed = (n, goodWhenPositive) => {
+  const cls = n === 0 ? "" : (n > 0) === goodWhenPositive ? "down" : "up";
+  return `<span class="${cls}">${n > 0 ? "+" : n < 0 ? "−" : "±"}${yen(Math.abs(n))}</span>`;
+};
+function lastMonthOf(y) {
+  const now = new Date();
+  return Number(y) === now.getFullYear() ? now.getMonth() + 1 : 12;
+}
+
+function renderYear() {
+  if (!YEARS.length) return;
+  const y = YEARS[yIdx];
+  const hasInc = INCOME.length > 0;
+  const upto = lastMonthOf(y);
+  $("yearLabel").textContent = `${y}年`;
+  $("yPrevBtn").disabled = yIdx === 0;
+  $("yNextBtn").disabled = yIdx === YEARS.length - 1;
+  $("yMonthTitle").textContent = `${y}年`;
+  $("yCatTitle").textContent = `${y}年`;
+
+  const e = yearExp(y, upto), inc = yearInc(y), bal = inc - e.total;
+  $("yExp").textContent = yen(e.total);
+  $("yExpSub").textContent = FIXED.length ? `変動費 ${yen(e.varTotal)}＋固定費 ${yen(e.fixed)}` : `${e.count}件・月平均 ${yen(e.total / upto)}`;
+  $("yInc").textContent = hasInc ? yen(inc) : "—";
+  $("yIncSub").textContent = hasInc ? `${INCOME.filter(r => r.date.startsWith(y)).length}件` : "「収入」シートがありません";
+  $("yBal").innerHTML = hasInc ? signed(bal, true) : "—";
+  $("yBalSub").textContent = hasInc && inc > 0 ? `収入の${Math.round(bal / inc * 100)}%を残せた計算` : "";
+
+  // 前の年の同じ時期（1月〜upto月）とくらべる
+  const py = String(Number(y) - 1);
+  const prev = yearExp(py, upto);
+  if (prev.count > 0) {
+    const d = yearExp(y, upto).total - prev.total;
+    $("yYoy").innerHTML = signed(d, false);
+    $("yYoySub").textContent = `${py}年1〜${upto}月 ${yen(prev.total)}`;
+  } else { $("yYoy").textContent = "—"; $("yYoySub").textContent = `${py}年のデータなし`; }
+
+  renderYearMonths(y, hasInc);
+  renderCum();
+  renderYearCats(y);
+  renderYearTable(hasInc);
+}
+
+function renderYearMonths(y, hasInc) {
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
+  const exp = months.map(monthExp), inc = months.map(monthInc);
+  const cExp = css("--s2"), cInc = css("--s1");
+  $("yIncNote").textContent = hasInc ? "" : "収入を記録すると、収入と収支も表示されます（スプレッドシートに「収入」シートを作ってください）";
+
+  const datasets = [];
+  if (hasInc) datasets.push({ label: "収入", data: inc, backgroundColor: cInc, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 18, borderColor: css("--surface-1"), borderWidth: { left: 1, right: 1 } });
+  datasets.push({ label: "支出", data: exp, backgroundColor: cExp, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 18, borderColor: css("--surface-1"), borderWidth: { left: 1, right: 1 } });
+  $("yMonthLegend").innerHTML = datasets.length > 1
+    ? datasets.map(d => `<span><i style="background:${d.backgroundColor}"></i>${d.label}</span>`).join("") : "";
+
+  const opt = chartBase();
+  if (hasInc) opt.plugins.tooltip.callbacks.footer = items => {
+    const i = items[0].dataIndex; return "収支：" + (inc[i] - exp[i] >= 0 ? "＋" : "−") + yen(Math.abs(inc[i] - exp[i])).slice(1) + "円";
+  };
+  const data = { labels: months.map(m => Number(m.slice(5)) + "月"), datasets };
+  if (yMonthChart) { yMonthChart.data = data; yMonthChart.options = opt; yMonthChart.update(); }
+  else yMonthChart = new Chart($("yMonthChart"), { type: "bar", data, options: opt });
+
+  let cum = 0;
+  $("yMonthTable").innerHTML =
+    `<tr><th>月</th>${hasInc ? `<th class="num">収入</th>` : ""}<th class="num">支出</th>${hasInc ? `<th class="num">収支</th><th class="num">収支の累計</th>` : `<th class="num">支出の累計</th>`}</tr>` +
+    months.map((m, i) => {
+      if (hasInc) { cum += inc[i] - exp[i]; } else { cum += exp[i]; }
+      return `<tr><td>${Number(m.slice(5))}月</td>${hasInc ? `<td class="num">${inc[i] ? yen(inc[i]) : "—"}</td>` : ""}<td class="num">${exp[i] ? yen(exp[i]) : "—"}</td>` +
+        (hasInc ? `<td class="num">${signed(inc[i] - exp[i], true)}</td><td class="num">${signed(cum, true)}</td>` : `<td class="num">${yen(cum)}</td>`) + `</tr>`;
+    }).join("");
+}
+
+function renderCum() {
+  if (!YEARS.length) return;
+  const hasInc = INCOME.length > 0;
+  const modeSel = $("cumMode");
+  modeSel.querySelector('option[value="bal"]').disabled = !hasInc;
+  if (!hasInc) modeSel.value = "exp";
+  const mode = modeSel.value;
+
+  // 表示中の年と、その前の2年（3本まで）
+  const years = YEARS.slice(Math.max(0, yIdx - 2), yIdx + 1);
+  const slot = { 0: "--s1", 1: "--s2", 2: "--s3" };
+  const datasets = years.slice().reverse().map((y, k) => {
+    const upto = lastMonthOf(y);
+    let cum = 0;
+    const data = Array.from({ length: 12 }, (_, i) => {
+      if (i + 1 > upto) return null;
+      const ym = `${y}-${String(i + 1).padStart(2, "0")}`;
+      cum += mode === "bal" ? monthInc(ym) - monthExp(ym) : monthExp(ym);
+      return cum;
+    });
+    const color = css(slot[k]);
+    return { label: `${y}年`, data, borderColor: color, backgroundColor: color, borderWidth: k === 0 ? 3 : 2,
+             pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 12, cubicInterpolationMode: "monotone", spanGaps: false };
+  });
+  $("cumLegend").innerHTML = datasets.map(d => `<span><i style="background:${d.borderColor}"></i>${d.label}</span>`).join("");
+
+  const opt = chartBase();
+  opt.scales.y.beginAtZero = mode !== "bal";
+  opt.plugins.tooltip.callbacks.label = c => ` ${c.dataset.label}：${c.parsed.y < 0 ? "−" : ""}${yen(Math.abs(c.parsed.y))}`;
+  opt.scales.y.ticks.callback = v => (v < 0 ? "−" : "") + (Math.abs(v) >= 10000 ? (Math.abs(v) / 10000) + "万" : Math.abs(v).toLocaleString());
+  const data = { labels: Array.from({ length: 12 }, (_, i) => (i + 1) + "月"), datasets };
+  if (cumChart) { cumChart.data = data; cumChart.options = opt; cumChart.update(); }
+  else cumChart = new Chart($("cumChart"), { type: "line", data, options: opt });
+}
+
+function renderYearCats(y) {
+  const cur = yearExp(y, lastMonthOf(y)), prev = yearExp(String(Number(y) - 1));
+  const hasPrev = prev.count > 0;
+  const max = Math.max(1, cur.fixed, ...cur.sums);
+  const order = CATS.map((c, i) => i).sort((a, b) => cur.sums[b] - cur.sums[a]);
+  let fixedRow = "";
+  if (FIXED.length) {
+    let fd = "";
+    if (hasPrev) { const d = cur.fixed - prev.fixed; fd = d === 0 ? `<small style="color:var(--text-secondary)">±0</small>` : `<small class="${d > 0 ? "up" : "down"}">${d > 0 ? "＋" : "−"}${yen(Math.abs(d)).slice(1)}</small>`; }
+    const pct = cur.total > 0 ? Math.round(cur.fixed / cur.total * 100) : 0;
+    fixedRow = `<div class="catrow"><div class="name"><b>固定費</b></div><div class="bar"><b style="width:${(cur.fixed / max * 100).toFixed(1)}%"></b></div><div class="amt">${yen(cur.fixed)} <span style="color:var(--text-secondary);font-size:11px">${pct}%</span>${fd}</div></div>`;
+  }
+  $("yCatList").innerHTML = fixedRow + order.map(i => {
+    const v = cur.sums[i];
+    let delta = "";
+    if (hasPrev) {
+      const d = v - prev.sums[i];
+      delta = d === 0 ? `<small style="color:var(--text-secondary)">±0</small>`
+                      : `<small class="${d > 0 ? "up" : "down"}">${d > 0 ? "＋" : "−"}${yen(Math.abs(d)).slice(1)}</small>`;
+    }
+    const pct = cur.total > 0 ? Math.round(v / cur.total * 100) : 0;
+    return `<div class="catrow"><div class="name">${esc(CATS[i])}</div><div class="bar"><b style="width:${(v / max * 100).toFixed(1)}%"></b></div><div class="amt">${yen(v)} <span style="color:var(--text-secondary);font-size:11px">${pct}%</span>${delta}</div></div>`;
+  }).join("");
+}
+
+function renderYearTable(hasInc) {
+  let allExp = 0, allInc = 0, allFixed = 0;
+  const body = YEARS.slice().reverse().map(y => {
+    const e = yearExp(y, lastMonthOf(y)), inc = yearInc(y);
+    allExp += e.total; allInc += inc; allFixed += e.fixed;
+    const months = new Set(ROWS.filter(r => r.date.startsWith(y)).map(r => r.ym)).size;
+    return `<tr><td>${y}年</td>${FIXED.length ? `<td class="num">${yen(e.fixed)}</td>` : ""}<td class="num">${yen(e.total)}</td>${hasInc ? `<td class="num">${yen(inc)}</td><td class="num">${signed(inc - e.total, true)}</td>` : ""}<td class="num">${e.count}件</td><td class="num">${months ? yen(e.total / months) : "—"}</td></tr>`;
+  }).join("");
+  $("yearTable").innerHTML =
+    `<tr><th>年</th>${FIXED.length ? `<th class="num">うち固定費</th>` : ""}<th class="num">支出（合計）</th>${hasInc ? `<th class="num">収入</th><th class="num">収支</th>` : ""}<th class="num">件数</th><th class="num">記録月の平均</th></tr>` +
+    body +
+    `<tr><td><b>全期間</b></td>${FIXED.length ? `<td class="num"><b>${yen(allFixed)}</b></td>` : ""}<td class="num"><b>${yen(allExp)}</b></td>${hasInc ? `<td class="num"><b>${yen(allInc)}</b></td><td class="num"><b>${signed(allInc - allExp, true)}</b></td>` : ""}<td class="num">${ROWS.length}件</td><td></td></tr>`;
+}
+
+// ============================================================
+// 固定費タブ
+// ============================================================
+function renderFixed() {
+  const now = thisYmStr();
+  if (!FIXED.length) {
+    ["fMonthly", "fYearly", "fShare", "fReview"].forEach(id => $(id).textContent = "—");
+    $("fMonthlySub").textContent = "「固定費」シートに登録してください";
+    ["fYearlySub", "fShareSub", "fReviewSub"].forEach(id => $(id).textContent = "");
+    $("fGroupList").innerHTML = $("fTable").innerHTML = $("fUpcoming").innerHTML = $("fHistory").innerHTML = "";
+    $("fListNote").textContent = "スプレッドシートの「固定費」シートに、名前・区分・金額・頻度・開始などを入れると表示されます。";
+    return;
+  }
+  const active = FIXED.filter(f => fixedActive(f, now));
+  const fixedAct = active.filter(f => f.kind !== "変動");
+  const varAct = active.filter(f => f.kind === "変動");
+  const perMonth = fixedAct.reduce((s, f) => s + fixedPerMonth(f), 0);
+  const varEst = varAct.reduce((s, f) => s + fixedPerMonth(f), 0);
+
+  $("fMonthly").textContent = yen(perMonth);
+  $("fMonthlySub").textContent = `定額 ${fixedAct.length}件` + (varAct.length ? `（変動の目安 ${yen(varEst)} は含まない）` : "");
+  $("fYearly").textContent = yen(perMonth * 12);
+  $("fYearlySub").textContent = "今の契約が1年続いた場合";
+
+  // 直近12か月（記録のある月）で、支出に占める固定費の割合
+  const w = MONTHS.slice(-12).map(m => monthCatTotals(m)).filter(t => t.count > 0);
+  const all = w.reduce((s, t) => s + t.all, 0), fx = w.reduce((s, t) => s + t.fixed, 0);
+  $("fShare").textContent = all > 0 ? Math.round(fx / all * 100) + "%" : "—";
+  $("fShareSub").textContent = all > 0 ? `記録のある${w.length}か月で ${yen(fx)} / ${yen(all)}` : "";
+
+  // 見直し日（今日以降で一番近いもの）
+  const today = new Date().toISOString().slice(0, 10);
+  const rv = active.filter(f => f.review).map(f => ({ f, d: f.review.length === 7 ? f.review + "-01" : f.review }))
+    .filter(x => x.d >= today.slice(0, 7)).sort((a, b) => a.d.localeCompare(b.d));
+  if (rv.length) {
+    $("fReview").textContent = rv[0].f.name;
+    $("fReviewSub").textContent = `${rv[0].d.slice(0, 4)}年${Number(rv[0].d.slice(5, 7))}月` + (rv.length > 1 ? `（ほか${rv.length - 1}件）` : "");
+  } else { $("fReview").textContent = "—"; $("fReviewSub").textContent = "見直し日の登録なし"; }
+
+  // 区分ごと（月あたり）
+  const groups = {};
+  fixedAct.forEach(f => groups[f.group] = (groups[f.group] || 0) + fixedPerMonth(f));
+  const gmax = Math.max(1, ...Object.values(groups));
+  $("fGroupList").innerHTML = Object.entries(groups).sort((a, b) => b[1] - a[1]).map(([g, v]) =>
+    `<div class="catrow"><div class="name">${esc(g)}</div><div class="bar"><b style="width:${(v / gmax * 100).toFixed(1)}%"></b></div><div class="amt">${yen(v)} <span style="color:var(--text-secondary);font-size:11px">${Math.round(v / perMonth * 100)}%</span></div></div>`).join("");
+
+  // 今の固定費の一覧
+  $("fListNote").textContent = varAct.length ? "「変動」の金額は目安です。実際の金額は家計簿（水光熱通信費など）に記録します" : "";
+  const sorted = active.slice().sort((a, b) => (a.kind === "変動") - (b.kind === "変動") || b.amount - a.amount);
+  $("fTable").innerHTML = `<tr><th>名前</th><th class="num">金額</th><th class="num">月あたり</th></tr>` +
+    sorted.map(f => {
+      const sub = [f.group, f.cycle + (f.cycle !== "毎月" && f.payMonth ? `（${f.payMonth}月）` : ""), f.payDay ? f.payDay + "日" : "", f.method, f.start ? `${f.start.slice(0, 4)}年${Number(f.start.slice(5))}月から` : "開始未入力"].filter(Boolean).join("・");
+      const est = f.kind === "変動";
+      return `<tr><td>${esc(f.name)}${est ? ` <span style="font-size:11px;color:var(--text-secondary)">（変動・目安）</span>` : ""}<div class="items">${esc(sub)}${f.memo ? "｜" + esc(f.memo) : ""}</div></td>
+        <td class="num"${est ? ' style="color:var(--text-secondary)"' : ""}>${yen(f.amount)}</td><td class="num"${est ? ' style="color:var(--text-secondary)"' : ""}>${yen(fixedPerMonth(f))}</td></tr>`;
+    }).join("") +
+    `<tr><td><b>定額の合計</b></td><td></td><td class="num"><b>${yen(perMonth)}</b></td></tr>`;
+
+  // これからの支払い（毎月以外、3か月先まで）
+  const up = [];
+  for (let k = 0; k <= 3; k++) {
+    const ym = addMonths(now, k);
+    FIXED.filter(f => fixedEvery(f) > 1 && fixedActive(f, ym) && fixedPaidIn(f, ym)).forEach(f => up.push({ ym, f }));
+  }
+  $("fUpcoming").innerHTML = up.length
+    ? `<tr><th>月</th><th>名前</th><th class="num">金額</th></tr>` + up.map(({ ym, f }) => `<tr><td>${ymLabel(ym)}</td><td>${esc(f.name)}<div class="items">${esc(f.cycle)}${f.method ? "・" + esc(f.method) : ""}</div></td><td class="num">${yen(f.amount)}</td></tr>`).join("")
+    : `<tr><td style="color:var(--text-secondary)">3か月以内に、毎月以外の支払いはありません</td></tr>`;
+
+  // 変更・終了の履歴（同じ名前で複数行あるもの、終了したもの）
+  const byName = {};
+  FIXED.forEach(f => (byName[f.name] = byName[f.name] || []).push(f));
+  const hist = [];
+  Object.entries(byName).forEach(([name, rows]) => {
+    rows.sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+    for (let i = 1; i < rows.length; i++) {
+      hist.push({ ym: rows[i].start || "", name, text: `${yen(rows[i - 1].amount)} → ${yen(rows[i].amount)}`, d: rows[i].amount - rows[i - 1].amount });
+    }
+    const last = rows[rows.length - 1];
+    if (last.end && last.end < now) hist.push({ ym: addMonths(last.end, 1), name, text: "終了（解約）", d: -last.amount });
+  });
+  hist.sort((a, b) => b.ym.localeCompare(a.ym));
+  $("fHistory").innerHTML = hist.length
+    ? `<tr><th>いつから</th><th>名前</th><th>内容</th><th class="num">月あたりの差</th></tr>` + hist.map(h => `<tr><td>${h.ym ? ymLabel(h.ym) : "—"}</td><td>${esc(h.name)}</td><td>${h.text}</td><td class="num">${signed(Math.round(h.d / fixedEvery(byName[h.name][0])), false)}</td></tr>`).join("")
+    : `<tr><td style="color:var(--text-secondary)">まだ変更はありません。金額が変わったら、古い行に「終了」を入れて新しい行を足してください</td></tr>`;
+}
+
+// ダーク／ライトが切り替わったら色を塗り直す
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (!MONTHS.length) return;
+  if (trendChart) { trendChart.destroy(); trendChart = null; }
+  if (catChart) { catChart.destroy(); catChart = null; }
+  if (yMonthChart) { yMonthChart.destroy(); yMonthChart = null; }
+  if (cumChart) { cumChart.destroy(); cumChart = null; }
+  render(); if (TAB === "year") renderYear(); if (TAB === "fixed") renderFixed();
+});
+</script>
+</body>
+</html>
