@@ -455,8 +455,26 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", 
 // ============================================================
 // ログイン
 // ============================================================
-window.addEventListener("load", () => {
+// 一度ログインしたら、GASが発行したセッションをこの端末に保存して、次からはログインなしで開く
+const SESSION_KEY = "kakeibo_session";
+const loadSession = () => { try { return localStorage.getItem(SESSION_KEY); } catch (e) { return null; } };
+const saveSession = v => { try { v ? localStorage.setItem(SESSION_KEY, v) : localStorage.removeItem(SESSION_KEY); } catch (e) {} };
+
+window.addEventListener("load", async () => {
   if (window.__DEMO__) { startWithData(window.__DEMO__); return; }
+  const saved = loadSession();
+  if (saved) {
+    // 保存したセッションで開く。期限切れなどなら、ログイン画面に戻る
+    const ok = await fetchDashboard("session=" + encodeURIComponent(saved), true);
+    if (ok) return;
+  }
+  setupGoogleLogin();
+});
+
+let googleReady = false;
+function setupGoogleLogin() {
+  if (googleReady) return;
+  googleReady = true;
   waitForGoogle(() => {
     google.accounts.id.initialize({
       client_id: CONFIG.CLIENT_ID,
@@ -467,7 +485,7 @@ window.addEventListener("load", () => {
     google.accounts.id.renderButton($("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
     google.accounts.id.prompt();
   });
-});
+}
 
 function waitForGoogle(fn, tries = 0) {
   if (window.google && google.accounts && google.accounts.id) return fn();
@@ -479,24 +497,43 @@ function showLoginMsg(t) { const m = $("loginMsg"); m.textContent = t; m.classLi
 
 async function onCredential(resp) {
   idToken = resp.credential;
+  await fetchDashboard("id_token=" + encodeURIComponent(idToken), false);
+}
+
+/** GASからデータを取る。fromSaved：保存したセッションで試すとき（失敗してもエラーは出さずにログイン画面へ） */
+async function fetchDashboard(query, fromSaved) {
   $("login").classList.add("hidden");
   $("app").classList.remove("hidden");
   $("loading").classList.remove("hidden");
   $("main").classList.add("hidden");
   try {
-    const url = CONFIG.GAS_URL + "?page=dashboard&id_token=" + encodeURIComponent(idToken);
-    const res = await fetch(url, { method: "GET", redirect: "follow" });
+    const res = await fetch(CONFIG.GAS_URL + "?page=dashboard&" + query, { method: "GET", redirect: "follow" });
     const data = await res.json();
-    if (data.error) return backToLogin(errorText(data));
+    if (data.error) {
+      if (fromSaved) { saveSession(null); showLoginOnly(data.error === "session_expired" ? "ログインの期限が切れました。もう一度ログインしてください。" : errorText(data)); return false; }
+      backToLogin(errorText(data)); return false;
+    }
+    if (data.session) saveSession(data.session);
     startWithData(data);
+    return true;
   } catch (err) {
-    backToLogin("データを読み込めませんでした（" + err.message + "）。GASの「実行数」でエラーを確認してください。CONFIGのGAS_URLが、いま動いているデプロイのURL（/exec）と同じかも確かめてください。");
+    const msg = "データを読み込めませんでした（" + err.message + "）。GASの「実行数」でエラーを確認してください。CONFIGのGAS_URLが、いま動いているデプロイのURL（/exec）と同じかも確かめてください。";
+    if (fromSaved) { showLoginOnly(msg); return false; }   // 通信エラーのときはセッションを消さない
+    backToLogin(msg); return false;
   }
+}
+
+/** ログイン画面だけを出す（メッセージつき） */
+function showLoginOnly(msg) {
+  $("app").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  if (msg) showLoginMsg(msg);
 }
 
 function errorText(d) {
   if (d.error === "forbidden") return `${d.email} は、このダッシュボードを見られるアカウントに登録されていません。`;
   if (d.error === "unauthorized") return "ログインの確認ができませんでした。もう一度ログインしてください。";
+  if (d.error === "session_expired") return "ログインの期限が切れました。もう一度ログインしてください。";
   if (d.error === "server_not_configured") return "GASの設定（スクリプト プロパティ）がまだです。";
   if (d.error === "server_error") return "GASでエラーが起きました：" + (d.message || "");
   return "エラー：" + d.error;
@@ -510,8 +547,10 @@ function backToLogin(msg) {
 }
 
 $("logoutBtn").addEventListener("click", () => {
-  if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+  saveSession(null);
+  if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
   ROWS = []; backToLogin("ログアウトしました。");
+  setupGoogleLogin();
 });
 
 // ============================================================
