@@ -920,12 +920,14 @@ function renderBalance(ym, cur) {
   if (!has) { $("tSpendK").textContent = "今月の支出"; return; }
   $("tSpendK").textContent = "支出の内訳";
 
-  const inc = monthInc(ym);
-  const bal = inc - cur.all;                       // 収支＝収入−支出（固定費込み。積立は支出に数えない）
+  const inc = monthRegInc(ym);                     // ボーナスは除く
+  const bonus = monthBonus(ym);
+  const bal = inc - cur.all;                       // 収支＝収入（ボーナス除く）−支出（固定費込み。積立は支出に数えない）
   const isNow = ym === thisYmStr();
   $("tBalK").textContent = isNow ? "今月の収支" : `${ymLabel(ym)}の収支`;
   $("tBal").innerHTML = inc ? signed(bal, true) : `<span style="color:var(--text-secondary);font-size:17px;font-weight:600">${isNow ? "今月の収入はまだ記録されていません" : "この月の収入は記録されていません"}</span>`;
-  $("tBalSub").innerHTML = `<span>収入 ${yen(inc)}</span><span>支出 ${yen(cur.all)}</span>`;
+  $("tBalSub").innerHTML = `<span>収入 ${yen(inc)}</span><span>支出 ${yen(cur.all)}</span>` +
+    (bonus ? `<span style="width:100%">ボーナス ${yen(bonus)} は、この月の収支に含めていません</span>` : "");
   const pct = inc > 0 ? cur.all / inc * 100 : 0;
   $("tUseBar").style.width = Math.min(100, pct).toFixed(1) + "%";
   $("tUseBar").classList.toggle("over", pct > 100);
@@ -935,7 +937,7 @@ function renderBalance(ym, cur) {
   const box = $("tLeft");
   if (!isNow) { box.innerHTML = ""; return; }
   let base = inc, note = "";
-  if (!inc) { base = monthInc(addMonths(ym, -1)); note = base ? "先月の収入で見積もり" : ""; }
+  if (!inc) { base = monthRegInc(addMonths(ym, -1)); note = base ? "先月の収入で見積もり" : ""; }
   if (!base) { box.innerHTML = ""; return; }
   const sav = savingMonth(ym);
   const left = base - cur.all - sav;               // 固定費は今月の分をすべて引いてある
@@ -952,19 +954,24 @@ function renderBalance(ym, cur) {
 function renderIncomeCard(ym) {
   if (!INCOME.length) return;
   $("incMonth").textContent = ymLabel(ym);
-  const items = INCOME.filter(r => r.ym === ym).sort((a, b) => a.date.localeCompare(b.date));
+  const all = INCOME.filter(r => r.ym === ym).sort((a, b) => a.date.localeCompare(b.date));
+  const items = all.filter(r => !isBonus(r)), bonuses = all.filter(isBonus);
   const total = items.reduce((s, r) => s + r.amount, 0);
-  const prev = monthInc(addMonths(ym, -1));
-  const rec = window12().filter(m => m !== ym).map(monthInc).filter(v => v > 0);
+  const prev = monthRegInc(addMonths(ym, -1));
+  const rec = window12().filter(m => m !== ym).map(monthRegInc).filter(v => v > 0);
   const avg = rec.length ? rec.reduce((a, b) => a + b, 0) / rec.length : 0;
   const parts = [];
   if (prev) parts.push(`前の月 ${yen(prev)}（${signed(total - prev, true)}）`);
   if (avg) parts.push(`ふだんの月 ${yen(avg)}（${signed(total - avg, true)}）`);
   $("incCompare").innerHTML = parts.join("<br>");
-  $("incList").innerHTML = items.length
-    ? items.map(r => `<div class="entry income"><div class="store">${esc(r.name || r.kind)}</div><div class="amt">+${yen(r.amount)}</div><div class="meta">${Number(r.date.slice(5, 7))}/${Number(r.date.slice(8))}・${esc(r.kind)}</div></div>`).join("") +
-      `<div class="entry"><div class="store"><b>合計</b></div><div class="amt"><b>${yen(total)}</b></div></div>`
+  const row = r => `<div class="entry income"><div class="store">${esc(r.name || r.kind)}</div><div class="amt">+${yen(r.amount)}</div><div class="meta">${Number(r.date.slice(5, 7))}/${Number(r.date.slice(8))}・${esc(r.kind)}</div></div>`;
+  let html = items.length
+    ? items.map(row).join("") + `<div class="entry"><div class="store"><b>合計（ボーナス除く）</b></div><div class="amt"><b>${yen(total)}</b></div></div>`
     : `<div class="zero-note">この月の収入は、まだ記録されていません</div>`;
+  if (bonuses.length) {
+    html += `<div class="day-head" style="margin-top:12px"><span>ボーナス（この月の収支には含めない）</span><span class="sum">${yen(bonuses.reduce((s, r) => s + r.amount, 0))}</span></div>` + bonuses.map(row).join("");
+  }
+  $("incList").innerHTML = html;
 }
 
 /** カテゴリ別の横棒1行 */
@@ -1102,7 +1109,7 @@ function renderList() {
       d.items.map(x => {
         if (x.kind === "inc") {
           const r = x.r;
-          return `<div class="entry income"><div class="store">${esc(r.name || r.kind)}</div><div class="amt">+${yen(r.amount)}</div><div class="meta">収入・${esc(r.kind)}</div></div>`;
+          return `<div class="entry income"><div class="store">${esc(r.name || r.kind)}${isBonus(r) ? `<span class="badge">ボーナス・月の収支に含めない</span>` : ""}</div><div class="amt">+${yen(r.amount)}</div><div class="meta">収入・${esc(r.kind)}</div></div>`;
         }
         const r = x.r;
         const cats = r.cats.map((v, i) => v > 0 ? `<span class="cat">${dot(CATS[i])}${esc(CATS[i])}</span>` : "").join("");
@@ -1132,6 +1139,10 @@ function yearInc(y, uptoMonth = 12) {
 }
 const monthExp = ym => ROWS.filter(r => r.ym === ym).reduce((s, r) => s + r.total, 0) + fixedMonth(ym);   // 固定費込み
 const monthInc = ym => INCOME.filter(r => r.ym === ym).reduce((s, r) => s + r.amount, 0);
+/** ボーナス（種別が「賞与」、または名前に「ボーナス」「賞与」を含む）。「今月」タブの収支には数えない（年間・貯金には数える） */
+const isBonus = r => r.kind === "賞与" || /ボーナス|賞与/.test(r.name || "");
+const monthRegInc = ym => INCOME.filter(r => r.ym === ym && !isBonus(r)).reduce((s, r) => s + r.amount, 0);
+const monthBonus  = ym => INCOME.filter(r => r.ym === ym && isBonus(r)).reduce((s, r) => s + r.amount, 0);
 
 function lastMonthOf(y) {
   const now = new Date();
