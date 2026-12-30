@@ -140,6 +140,18 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 .tiles.small .tile .d { font-size: 11px; }
 @media (min-width: 720px) { .tiles.small { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles.small .tile .v { font-size: 20px; } }
 
+.hero .v.sub-v { font-size: 22px; margin-bottom: 6px; }
+.usage { margin: 2px 0 4px; }
+.usage .track { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.usage .track b { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.usage .track b.over { background: var(--up); }
+.usage .d { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.left-box { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin: 10px 0 4px; }
+.left-box .k { font-size: 12px; }
+.left-box .lv { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.left-box .ld { font-size: 12px; color: var(--text-secondary); text-align: right; }
+.hero hr { border: none; border-top: 1px solid var(--border); margin: 12px 0 10px; }
+.entry.income .amt { color: var(--down); font-weight: 700; }
 /* カテゴリの色の印 */
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex-shrink: 0; }
 .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
@@ -216,7 +228,15 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
     <div id="paneDash" role="tabpanel" aria-labelledby="tabDash">
     <div class="hero">
-      <div class="k">今月の支出</div>
+      <div id="balBlock" class="hidden">
+        <div class="k" id="tBalK">今月の収支</div>
+        <div class="v" id="tBal"></div>
+        <div class="legend" id="tBalSub"></div>
+        <div class="usage"><div class="track"><b id="tUseBar"></b></div><div class="d" id="tUseText"></div></div>
+        <div id="tLeft"></div>
+        <hr>
+      </div>
+      <div class="k" id="tSpendK">今月の支出</div>
       <div class="v" id="tTotal"></div>
       <div class="split" id="tSplit"></div>
       <div class="legend" id="tCount"></div>
@@ -242,6 +262,12 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
       <h2>カテゴリ別（<span id="catMonth"></span>）</h2>
       <p class="sub">金額の右下は前の月との差</p>
       <div class="catlist" id="catList"></div>
+    </div>
+
+    <div class="card hidden" id="incCard">
+      <h2>収入（<span id="incMonth"></span>）</h2>
+      <p class="sub" id="incCompare"></p>
+      <div id="incList"></div>
     </div>
 
     <div class="card">
@@ -387,9 +413,18 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
     <div id="paneList" role="tabpanel" aria-labelledby="tabList" class="hidden">
     <div class="card">
-      <div class="list-summary"><div><div class="k">合計</div><div class="v" id="listTotal"></div></div><div class="k" id="listCount"></div></div>
+      <div class="list-summary">
+        <div><div class="k">支出</div><div class="v" id="listTotal"></div></div>
+        <div id="listIncBox" style="text-align:right"><div class="k">収入</div><div class="v down" id="listInc"></div></div>
+      </div>
+      <div class="k" id="listCount" style="font-size:12px;color:var(--text-secondary);margin:-4px 0 8px"></div>
       <h2>明細（<span id="listMonth"></span>）</h2>
       <div class="filters">
+        <select id="listType" aria-label="支出と収入の切り替え">
+          <option value="all">支出と収入</option>
+          <option value="exp">支出だけ</option>
+          <option value="inc">収入だけ</option>
+        </select>
         <select id="listCat" aria-label="カテゴリで絞り込む"></select>
         <input id="listQuery" type="search" placeholder="店名・品目で検索">
       </div>
@@ -580,7 +615,8 @@ function startWithData(data) {
   // データのある最初の月〜最後の月（今月を超えない）までを、すき間なく並べる
   const now = new Date(); const thisYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const yms = ROWS.map(r => r.ym).filter(ym => ym <= thisYm).sort();
-  MONTHS = monthRange(yms[0], yms[yms.length - 1]);
+  // 「今月」はいつも今日の月にする（今月の記録がまだなくても、今月から表示する）
+  MONTHS = monthRange(yms[0], thisYm);
   idx = MONTHS.length - 1;
   // 記録のある年だけ（読み取りミスで紛れた古い年が1件だけ、なども表示はされます）
   YEARS = [...new Set(ROWS.map(r => r.ym).concat(INCOME.map(r => r.ym)).filter(ym => ym <= thisYm).map(ym => ym.slice(0, 4)))].sort();
@@ -724,6 +760,7 @@ function buildSelects() {
   $("listCat").innerHTML = `<option value="__all">すべてのカテゴリ</option>` + opts;
   $("catSelect").addEventListener("change", renderCatChart);
   $("listCat").addEventListener("change", renderList);
+  $("listType").addEventListener("change", renderList);
   $("listQuery").addEventListener("input", renderList);
   $("tabDash").addEventListener("click", () => setTab("dash"));
   $("tabList").addEventListener("click", () => setTab("list"));
@@ -777,6 +814,7 @@ function renderTiles() {
   const ym = MONTHS[idx];
   const cur = monthCatTotals(ym);
   $("tTotal").textContent = yen(cur.all);
+  renderBalance(ym, cur);
 
   // 内訳の帯：固定費＋カテゴリ（グラフと同じ色）
   const parts = toSlots(cur.sums, cur.fixed).map((v, i) => ({ name: SLOT_CATS[i], v })).filter(p => p.v > 0);
@@ -873,6 +911,62 @@ function renderTrend() {
   $("trendTable").innerHTML = head + body;
 }
 
+/** A：収支（収入・支出・使った割合）と、B：今月あと使えるお金 */
+function renderBalance(ym, cur) {
+  const has = INCOME.length > 0;
+  $("balBlock").classList.toggle("hidden", !has);
+  $("tTotal").classList.toggle("sub-v", has);
+  $("incCard").classList.toggle("hidden", !has);
+  if (!has) { $("tSpendK").textContent = "今月の支出"; return; }
+  $("tSpendK").textContent = "支出の内訳";
+
+  const inc = monthInc(ym);
+  const bal = inc - cur.all;                       // 収支＝収入−支出（固定費込み。積立は支出に数えない）
+  const isNow = ym === thisYmStr();
+  $("tBalK").textContent = isNow ? "今月の収支" : `${ymLabel(ym)}の収支`;
+  $("tBal").innerHTML = inc ? signed(bal, true) : `<span style="color:var(--text-secondary);font-size:17px;font-weight:600">${isNow ? "今月の収入はまだ記録されていません" : "この月の収入は記録されていません"}</span>`;
+  $("tBalSub").innerHTML = `<span>収入 ${yen(inc)}</span><span>支出 ${yen(cur.all)}</span>`;
+  const pct = inc > 0 ? cur.all / inc * 100 : 0;
+  $("tUseBar").style.width = Math.min(100, pct).toFixed(1) + "%";
+  $("tUseBar").classList.toggle("over", pct > 100);
+  $("tUseText").textContent = inc > 0 ? `収入の${Math.round(pct)}%を使った` + (pct > 100 ? "（収入より多く使っています）" : "") : "";
+
+  // B：今月あと使えるお金（今月だけ）。収入がまだなら、先月の収入で見積もる
+  const box = $("tLeft");
+  if (!isNow) { box.innerHTML = ""; return; }
+  let base = inc, note = "";
+  if (!inc) { base = monthInc(addMonths(ym, -1)); note = base ? "先月の収入で見積もり" : ""; }
+  if (!base) { box.innerHTML = ""; return; }
+  const sav = savingMonth(ym);
+  const left = base - cur.all - sav;               // 固定費は今月の分をすべて引いてある
+  const now = new Date();
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysLeft = lastDay - now.getDate() + 1;
+  const perDay = left / daysLeft;
+  box.innerHTML = `<div class="left-box"><div><div class="k">今月あと使えるお金</div>
+      <div class="lv">${left < 0 ? `<span class="up">−${yen(-left)}</span>` : yen(left)}</div></div>
+      <div class="ld">${left > 0 ? `1日あたり ${yen(perDay)}` : "使いすぎ"}<br>残り${daysLeft}日${note ? "・" + note : ""}${sav ? `<br>積立 ${yen(sav)} を引いた額` : ""}</div></div>`;
+}
+
+/** D：その月の収入の一覧と比較 */
+function renderIncomeCard(ym) {
+  if (!INCOME.length) return;
+  $("incMonth").textContent = ymLabel(ym);
+  const items = INCOME.filter(r => r.ym === ym).sort((a, b) => a.date.localeCompare(b.date));
+  const total = items.reduce((s, r) => s + r.amount, 0);
+  const prev = monthInc(addMonths(ym, -1));
+  const rec = window12().filter(m => m !== ym).map(monthInc).filter(v => v > 0);
+  const avg = rec.length ? rec.reduce((a, b) => a + b, 0) / rec.length : 0;
+  const parts = [];
+  if (prev) parts.push(`前の月 ${yen(prev)}（${signed(total - prev, true)}）`);
+  if (avg) parts.push(`ふだんの月 ${yen(avg)}（${signed(total - avg, true)}）`);
+  $("incCompare").innerHTML = parts.join("<br>");
+  $("incList").innerHTML = items.length
+    ? items.map(r => `<div class="entry income"><div class="store">${esc(r.name || r.kind)}</div><div class="amt">+${yen(r.amount)}</div><div class="meta">${Number(r.date.slice(5, 7))}/${Number(r.date.slice(8))}・${esc(r.kind)}</div></div>`).join("") +
+      `<div class="entry"><div class="store"><b>合計</b></div><div class="amt"><b>${yen(total)}</b></div></div>`
+    : `<div class="zero-note">この月の収入は、まだ記録されていません</div>`;
+}
+
 /** カテゴリ別の横棒1行 */
 function catRow(name, v, max, delta, pct, bold) {
   return `<div class="catrow"><div class="name">${dot(name)}${bold ? `<b>${esc(name)}</b>` : esc(name)}</div>` +
@@ -897,6 +991,7 @@ function catListHtml(cur, prev, withPct) {
 }
 
 function renderCats() {
+  renderIncomeCard(MONTHS[idx]);
   const cur = monthCatTotals(MONTHS[idx]);
   const prev = idx > 0 ? monthCatTotals(MONTHS[idx - 1]) : null;
   $("catList").innerHTML = catListHtml(cur, prev, false);
@@ -950,6 +1045,7 @@ document.addEventListener("click", ev => {
   const tr = ev.target.closest(".store-row");
   if (!tr) return;
   $("listCat").value = "__all";
+  $("listType").value = "exp";
   $("listQuery").value = tr.dataset.store;
   renderList(); setTab("list");
 });
@@ -966,31 +1062,49 @@ function renderListFixed(ym) {
 function renderList() {
   const ym = MONTHS[idx];
   renderListFixed(ym);
+  const type = $("listType").value;
   const cat = $("listCat").value;
   const ci = CATS.indexOf(cat);
   const q = $("listQuery").value.trim().toLowerCase();
-  const rows = ROWS.filter(r => r.ym === ym)
+  $("listCat").disabled = type === "inc";
+  const exps = type === "inc" ? [] : ROWS.filter(r => r.ym === ym)
     .filter(r => ci < 0 || r.cats[ci] > 0)
     .filter(r => !q || (r.store + " " + r.items).toLowerCase().includes(q))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .map(r => ({ kind: "exp", date: r.date, r }));
+  // カテゴリで絞り込んでいるときは、収入は出さない
+  const incs = (type === "exp" || ci >= 0) ? [] : INCOME.filter(r => r.ym === ym)
+    .filter(r => !q || (r.name + " " + r.kind).toLowerCase().includes(q))
+    .map(r => ({ kind: "inc", date: r.date, r }));
   const val = r => ci >= 0 ? r.cats[ci] : r.total;
-  const allSum = rows.reduce((s, r) => s + val(r), 0);
-  $("listTotal").textContent = yen(allSum);
-  $("listCount").textContent = `${rows.length}件` + (ci >= 0 ? `（${cat}）` : "");
-  if (!rows.length) { $("listTable").innerHTML = `<div class="zero-note" style="padding:8px 0">該当する明細はありません</div>`; return; }
+  const expSum = exps.reduce((s, x) => s + val(x.r), 0);
+  const incSum = incs.reduce((s, x) => s + x.r.amount, 0);
+  $("listTotal").textContent = type === "inc" ? "—" : yen(expSum);
+  $("listIncBox").classList.toggle("hidden", !INCOME.length || type === "exp" || ci >= 0);
+  $("listInc").textContent = "+" + yen(incSum);
+  $("listCount").textContent = [type !== "inc" ? `支出${exps.length}件` + (ci >= 0 ? `（${cat}）` : "") : "", incs.length ? `収入${incs.length}件` : ""].filter(Boolean).join("・");
 
-  // 日付ごとにまとめる
+  const all = exps.concat(incs).sort((a, b) => b.date.localeCompare(a.date) || (a.kind === "inc" ? -1 : 1));
+  if (!all.length) { $("listTable").innerHTML = `<div class="zero-note" style="padding:8px 0">該当する明細はありません</div>`; return; }
+
+  // 日付ごとにまとめる（見出しの金額は、その日の支出）
   const days = [];
-  rows.forEach(r => {
+  all.forEach(x => {
     const last = days[days.length - 1];
-    if (last && last.date === r.date) last.rows.push(r); else days.push({ date: r.date, rows: [r] });
+    if (last && last.date === x.date) last.items.push(x); else days.push({ date: x.date, items: [x] });
   });
   $("listTable").innerHTML = days.map(d => {
     const dt = new Date(d.date + "T00:00:00");
     const head = `${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))}（${WEEK[dt.getDay()]}）`;
-    const sum = d.rows.reduce((s, r) => s + val(r), 0);
-    return `<div class="day"><div class="day-head"><span>${head}</span><span class="sum">${yen(sum)}</span></div>` +
-      d.rows.map(r => {
+    const daySpend = d.items.filter(x => x.kind === "exp").reduce((s, x) => s + val(x.r), 0);
+    const dayInc = d.items.filter(x => x.kind === "inc").reduce((s, x) => s + x.r.amount, 0);
+    const sumText = [daySpend ? yen(daySpend) : "", dayInc ? `<span class="down">+${yen(dayInc)}</span>` : ""].filter(Boolean).join("　");
+    return `<div class="day"><div class="day-head"><span>${head}</span><span class="sum">${sumText}</span></div>` +
+      d.items.map(x => {
+        if (x.kind === "inc") {
+          const r = x.r;
+          return `<div class="entry income"><div class="store">${esc(r.name || r.kind)}</div><div class="amt">+${yen(r.amount)}</div><div class="meta">収入・${esc(r.kind)}</div></div>`;
+        }
+        const r = x.r;
         const cats = r.cats.map((v, i) => v > 0 ? `<span class="cat">${dot(CATS[i])}${esc(CATS[i])}</span>` : "").join("");
         return `<div class="entry"><div class="store">${esc(r.store)}${r.special ? badge(r.special) : ""}</div><div class="amt">${yen(val(r))}</div>` +
           `<div class="meta">${cats}${r.items ? esc(r.items) : ""}</div></div>`;
