@@ -14,6 +14,10 @@
 <meta name="apple-mobile-web-app-title" content="わが家の家計">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>わが家の家計ダッシュボード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<script>try { const t = localStorage.getItem("kakeibo_theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
@@ -22,65 +26,115 @@
   color-scheme: light;
   --bg:            #f4f5f7;
   --surface-1:     #ffffff;
-  --surface-2:     #f7f8fa;
-  --border:        #e4e6ea;
+  --surface-2:     #f4f7fb;
+  --border:        #e6e8eb;
   --grid:          #eceef1;
   --text-primary:  #191919;
   --text-secondary:#666666;
   --accent:        #257de0;
+  --accent-tint:   rgba(37,125,224,0.12);
+  --text-faint:    #c4c4c4;
+  --scrim:         rgba(20,24,31,0.25);
+  --shadow:        0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.05);
   --up:            #c0392b;   /* 支出が増えた（悪化） */
   --down:          #0a7d1f;   /* 支出が減った（改善） */
   --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
   --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg:            #111111;
-    --surface-1:     #191919;
-    --surface-2:     #222222;
+    --surface-1:     #1c1c1e;
+    --surface-2:     #242426;
     --border:        #2e2e2e;
     --grid:          #2a2a2a;
     --text-primary:  #efefef;
-    --text-secondary:#9c9c9c;
+    --text-secondary:#a3a3a3;
+    --text-faint:    #555555;
     --accent:        #338ced;
+    --accent-tint:   rgba(51,140,237,0.20);
+    --scrim:         rgba(0,0,0,0.45);
+    --shadow:        none;
     --up:            #eb6263;
-    --down:          #0aac23;
+    --down:          #2fc25b;
     --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05;
     --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
   }
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:            #111111;
+  --surface-1:     #1c1c1e;
+  --surface-2:     #242426;
+  --border:        #2e2e2e;
+  --grid:          #2a2a2a;
+  --text-primary:  #efefef;
+  --text-secondary:#a3a3a3;
+  --text-faint:    #555555;
+  --accent:        #338ced;
+  --accent-tint:   rgba(51,140,237,0.20);
+  --scrim:         rgba(0,0,0,0.45);
+  --shadow:        none;
+  --up:            #eb6263;
+  --down:          #2fc25b;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05;
+  --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
+}
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  font-family: "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   font-size: 15px; line-height: 1.5;
 }
-.wrap { max-width: 960px; margin: 0 auto; padding: 16px 14px 40px; }
+.wrap { max-width: 960px; margin: 0 auto; padding: 16px 16px 40px; }
+#app.wrap { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-header h1 { font-size: 18px; margin: 0; font-weight: 700; }
-.who { font-size: 12px; color: var(--text-secondary); text-align: right; }
-.who button { margin-left: 6px; }
+header h1 { font-size: 20px; margin: 0; font-weight: 800; letter-spacing: .02em; }
+.head-r { display: flex; align-items: center; gap: 8px; }
+.icon-btn { width: 44px; height: 44px; border-radius: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-1); border: 1px solid var(--border); color: var(--text-primary); }
+.who { font-size: 11px; color: var(--text-secondary); text-align: right; line-height: 1.3; }
+.who button { display: block; margin: 2px 0 0 auto; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
 button, select, input {
   font: inherit; color: var(--text-primary); background: var(--surface-1);
-  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+  border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px;
 }
 button { cursor: pointer; }
 button:disabled { opacity: .35; cursor: default; }
 
-.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
-.card h2 { font-size: 15px; margin: 0 0 4px; }
+.card { background: var(--surface-1); border: none; box-shadow: var(--shadow); border-radius: 20px; padding: 18px 16px; margin-bottom: 14px; }
+:root[data-theme="dark"] .card, :root[data-theme="dark"] .hero, :root[data-theme="dark"] .tile { border: none; }
+.card h2 { font-size: 15px; font-weight: 800; margin: 0 0 4px; }
 .card .sub { font-size: 12px; color: var(--text-secondary); margin: 0 0 12px; }
 
 /* 月の切り替え */
 .month-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 14px; }
-.month-nav .label { font-size: 20px; font-weight: 700; min-width: 9em; text-align: center; }
-.month-nav button { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 18px; }
+.month-nav .label { font-size: 17px; font-weight: 800; min-width: 9em; text-align: center; }
+.month-nav > button { width: 44px; height: 44px; border-radius: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-1); }
+.month-nav > button:disabled { opacity: 1; color: var(--text-faint); }
+.month-pill { height: 44px !important; width: auto !important; min-width: 168px; padding: 0 14px 0 18px !important; border-radius: 22px; font-size: 17px; font-weight: 800; gap: 8px; }
+.month-pill[aria-expanded="true"] { border-color: var(--accent); }
+.month-pill svg { stroke: var(--accent); transition: transform .15s; }
+.month-pill[aria-expanded="true"] svg { transform: rotate(180deg); }
+.picker-scrim { position: fixed; inset: 0; background: var(--scrim); border: none; border-radius: 0; padding: 0; z-index: 30; cursor: default; }
+.picker { position: fixed; z-index: 31; left: 50%; transform: translateX(-50%); width: min(320px, calc(100vw - 32px)); padding: 14px 14px 16px; border-radius: 22px; background: var(--surface-1); border: 1px solid var(--border); box-shadow: 0 12px 40px rgba(0,0,0,.18); }
+.picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.picker-head button { width: 44px; height: 44px; border: none; background: transparent; padding: 0; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center; }
+.picker-head button:disabled { opacity: 1; color: var(--text-faint); }
+.picker-head .y { font-size: 17px; font-weight: 800; }
+.picker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.picker-grid button { height: 48px; border-radius: 14px; border: 1px solid transparent; background: var(--surface-2); font-size: 15px; font-weight: 800; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.1; }
+.picker-grid button small { font-size: 9px; font-weight: 700; color: var(--accent); min-height: 10px; }
+.picker-grid button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.picker-grid button[aria-pressed="true"] small { color: #fff; }
+.picker-grid button:disabled { opacity: 1; background: transparent; border-color: var(--border); color: var(--text-faint); }
+.picker-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 11px; color: var(--text-secondary); }
+.picker-foot button { min-height: 36px; border: none; border-radius: 18px; background: var(--accent-tint); color: var(--accent); font-size: 13px; font-weight: 800; padding: 0 14px; }
 
 /* 数字のタイル */
 .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
 @media (min-width: 720px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
-.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+.tile { background: var(--surface-1); border: none; box-shadow: var(--shadow); border-radius: 18px; padding: 12px 14px; }
 .tile .k { font-size: 12px; color: var(--text-secondary); }
 .tile .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .tile .d { font-size: 12px; margin-top: 2px; color: var(--text-secondary); }
@@ -96,12 +150,14 @@ button:disabled { opacity: .35; cursor: default; }
 
 /* カテゴリ別の横棒（HTMLで描く） */
 .catlist { display: grid; gap: 10px; }
-.catrow { display: grid; grid-template-columns: 7.5em 1fr 8.5em; gap: 10px; align-items: center; font-size: 13px; }
-.catrow .name { white-space: nowrap; }
-.catrow .bar { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
-.catrow .bar b { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
-.catrow .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.catrow .amt small { display: block; font-size: 11px; }
+.catlist { gap: 14px; }
+.catrow { display: grid; grid-template-columns: 36px 1fr auto; grid-template-rows: auto auto; column-gap: 12px; row-gap: 6px; align-items: center; font-size: 14px; }
+.catrow .cico { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.catrow .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.catrow .bar { grid-column: 2 / span 2; height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.catrow .bar b { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.catrow .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 800; }
+.catrow .amt small { display: block; font-size: 11px; font-weight: 500; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .filters input { flex: 1; min-width: 140px; }
@@ -120,16 +176,26 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 #login h1 { font-size: 22px; margin: 0; }
 #login p { color: var(--text-secondary); margin: 0; font-size: 14px; }
 .msg { padding: 12px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 14px; max-width: 420px; }
-.tabs { display: flex; gap: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 4px; margin-bottom: 14px; position: sticky; top: 8px; z-index: 5; }
-.tabs button { flex: 1; border: none; background: transparent; border-radius: 9px; padding: 8px 0; font-weight: 600; color: var(--text-secondary); font-size: 14px; white-space: nowrap; }
-.tabs button[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: center; background: var(--surface-1); border-top: 1px solid var(--border); padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
+.tabs-in { display: flex; width: 100%; max-width: 560px; }
+.tabs button { flex: 1; min-height: 56px; border: none; background: transparent; border-radius: 14px; padding: 4px 0; font-weight: 700; color: var(--text-secondary); font-size: 11px; white-space: nowrap; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.tabs button svg { width: 24px; height: 24px; }
+.tabs button[aria-selected="true"] { color: var(--accent); }
 .list-summary { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .list-summary .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .list-summary .k { font-size: 12px; color: var(--text-secondary); }
 /* 主役の数字 */
-.hero { background: var(--surface-1); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; margin-bottom: 10px; }
+.hero { background: var(--surface-1); border: none; box-shadow: var(--shadow); border-radius: 22px; padding: 18px 18px; margin-bottom: 12px; }
+.bal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bal-top > div:first-child { min-width: 0; }
+.ring { position: relative; width: 104px; height: 104px; flex-shrink: 0; }
+.ring svg { display: block; transform: rotate(-90deg); }
+.ring .rt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring .rt b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ring .rt span { font-size: 10px; color: var(--text-secondary); font-weight: 700; }
+.hero .legend.stack { flex-direction: column; gap: 0; }
 .hero .k { font-size: 13px; color: var(--text-secondary); }
-.hero .v { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.01em; line-height: 1.15; margin: 2px 0 8px; }
+.hero .v { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.01em; line-height: 1.15; margin: 2px 0 8px; }
 .hero .split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-2); gap: 2px; }
 .hero .split i { display: block; height: 100%; }
 .hero .legend { margin: 8px 0 0; }
@@ -146,10 +212,14 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 .usage .track b { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
 .usage .track b.over { background: var(--up); }
 .usage .d { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
-.left-box { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin: 10px 0 4px; }
+.left-box { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface-2); border-radius: 16px; padding: 12px 14px; margin: 12px 0 4px; }
+.left-box .wico { width: 36px; height: 36px; border-radius: 12px; background: var(--accent-tint); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.left-box > div:nth-child(2) { flex: 1; min-width: 0; }
+.left-box { flex-wrap: wrap; row-gap: 4px; }
+.left-box .k { white-space: nowrap; }
 .left-box .k { font-size: 12px; }
 .left-box .lv { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.left-box .ld { font-size: 12px; color: var(--text-secondary); text-align: right; }
+.left-box .ld { font-size: 12px; color: var(--text-secondary); flex-basis: 100%; text-align: left; padding-left: 46px; }
 .hero hr { border: none; border-top: 1px solid var(--border); margin: 12px 0 10px; }
 .entry.income .amt { color: var(--down); font-weight: 700; }
 /* カテゴリの色の印 */
@@ -159,7 +229,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
 /* 明細（日付ごと） */
 .day { margin-top: 6px; }
-.day-head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 2px 6px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+.day-head { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 2px 6px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 800; color: var(--text-secondary); }
 .day-head .sum { font-variant-numeric: tabular-nums; }
 .entry { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 2px; border-bottom: 1px solid var(--grid); }
 .entry .store { font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -174,7 +244,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
 /* 気になる記録のお知らせ */
-.notice { background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid #fbb315; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+.notice { background: var(--surface-1); border: none; box-shadow: var(--shadow); border-left: 4px solid #fbb315; border-radius: 16px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
 .notice summary { cursor: pointer; font-weight: 600; color: var(--text-primary); margin: 0; }
 .notice .ico { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #fbb315; color: #0b0b0b; font-size: 12px; font-weight: 800; margin-right: 6px; }
 .notice table { margin-top: 8px; }
@@ -198,7 +268,10 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 <div id="app" class="wrap hidden">
   <header>
     <h1>わが家の家計</h1>
-    <div class="who"><span id="whoEmail"></span><button id="logoutBtn" type="button">ログアウト</button></div>
+    <div class="head-r">
+      <div class="who"><span id="whoEmail"></span><button id="logoutBtn" type="button">ログアウト</button></div>
+      <button type="button" class="icon-btn" id="themeBtn" aria-label="ダークモードの切り替え"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="themeIco" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg></button>
+    </div>
   </header>
 
   <div id="loading" aria-busy="true" aria-label="読み込み中">
@@ -212,27 +285,47 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
   </div>
 
   <div id="main" class="hidden">
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" id="tabList" aria-selected="false" aria-controls="paneList">明細</button>
-      <button type="button" role="tab" id="tabDash" aria-selected="true" aria-controls="paneDash">今月</button>
-      <button type="button" role="tab" id="tabYear" aria-selected="false" aria-controls="paneYear">年間</button>
-      <button type="button" role="tab" id="tabFixed" aria-selected="false" aria-controls="paneFixed">固定費</button>
-      <button type="button" role="tab" id="tabSave" aria-selected="false" aria-controls="paneSave">貯金</button>
-    </div>
+    <nav class="tabs" aria-label="画面の切り替え"><div class="tabs-in" role="tablist">
+      <button type="button" role="tab" id="tabList" aria-selected="false" aria-controls="paneList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>明細</button>
+      <button type="button" role="tab" id="tabDash" aria-selected="true" aria-controls="paneDash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>今月</button>
+      <button type="button" role="tab" id="tabYear" aria-selected="false" aria-controls="paneYear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><rect x="6" y="11" width="3" height="7" rx="1"/><rect x="11" y="6" width="3" height="12" rx="1"/><rect x="16" y="13" width="3" height="5" rx="1"/></svg>年間</button>
+      <button type="button" role="tab" id="tabFixed" aria-selected="false" aria-controls="paneFixed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M10 20v-5h4v5"/></svg>固定費</button>
+      <button type="button" role="tab" id="tabSave" aria-selected="false" aria-controls="paneSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>貯金</button>
+    </div></nav>
     <div id="notice"></div>
     <div class="month-nav" id="monthNav">
-      <button type="button" id="prevBtn" aria-label="前の月">‹</button>
-      <div class="label" id="monthLabel"></div>
-      <button type="button" id="nextBtn" aria-label="次の月">›</button>
+      <button type="button" id="prevBtn" aria-label="前の月"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg></button>
+      <button type="button" class="month-pill" id="monthPill" aria-haspopup="dialog" aria-expanded="false"><span id="monthLabel"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9 L12 15 L18 9"/></svg></button>
+      <button type="button" id="nextBtn" aria-label="次の月"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 L16 12 L9 19"/></svg></button>
+    </div>
+    <div id="pickerWrap" class="hidden">
+      <button type="button" class="picker-scrim" id="pickerScrim" aria-label="月の選択を閉じる"></button>
+      <div class="picker" id="picker" role="dialog" aria-label="月を選ぶ">
+        <div class="picker-head">
+          <button type="button" id="pkPrevY" aria-label="前の年"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg></button>
+          <div class="y" id="pkYear"></div>
+          <button type="button" id="pkNextY" aria-label="次の年"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 L16 12 L9 19"/></svg></button>
+        </div>
+        <div class="picker-grid" id="pkGrid"></div>
+        <div class="picker-foot"><span>点は記録のある月</span><button type="button" id="pkNow">今月にもどる</button></div>
+      </div>
     </div>
 
     <div id="paneDash" role="tabpanel" aria-labelledby="tabDash">
     <div class="hero">
       <div id="balBlock" class="hidden">
-        <div class="k" id="tBalK">今月の収支</div>
-        <div class="v" id="tBal"></div>
-        <div class="legend" id="tBalSub"></div>
-        <div class="usage"><div class="track"><b id="tUseBar"></b></div><div class="d" id="tUseText"></div></div>
+        <div class="bal-top">
+          <div>
+            <div class="k" id="tBalK">今月の収支</div>
+            <div class="v" id="tBal"></div>
+            <div class="legend stack" id="tBalSub"></div>
+          </div>
+          <div class="ring" id="tRing" role="img">
+            <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="44" fill="none" stroke="var(--surface-2)" stroke-width="11"/><circle id="tRingArc" cx="52" cy="52" r="44" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round" stroke-dasharray="0 276.5"/></svg>
+            <div class="rt"><b id="tRingPct"></b><span>使った</span></div>
+          </div>
+        </div>
+        <div class="d" id="tUseText" style="font-size:12px;color:var(--text-secondary);margin-top:4px"></div>
         <div id="tLeft"></div>
         <hr>
       </div>
@@ -287,9 +380,9 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
     <div id="paneYear" role="tabpanel" aria-labelledby="tabYear" class="hidden">
     <div class="month-nav">
-      <button type="button" id="yPrevBtn" aria-label="前の年">‹</button>
+      <button type="button" id="yPrevBtn" aria-label="前の年"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg></button>
       <div class="label" id="yearLabel"></div>
-      <button type="button" id="yNextBtn" aria-label="次の年">›</button>
+      <button type="button" id="yNextBtn" aria-label="次の年"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 L16 12 L9 19"/></svg></button>
     </div>
 
     <div class="tiles">
@@ -772,6 +865,53 @@ function buildSelects() {
   $("cumMode").addEventListener("change", renderCum);
   $("prevBtn").addEventListener("click", () => { if (idx > 0) { idx--; render(); } });
   $("nextBtn").addEventListener("click", () => { if (idx < MONTHS.length - 1) { idx++; render(); } });
+  $("monthPill").addEventListener("click", () => (PICK_Y == null ? openPicker() : closePicker()));
+  $("pickerScrim").addEventListener("click", closePicker);
+  $("pkPrevY").addEventListener("click", () => { PICK_Y--; renderPicker(); });
+  $("pkNextY").addEventListener("click", () => { PICK_Y++; renderPicker(); });
+  $("pkNow").addEventListener("click", () => { idx = MONTHS.length - 1; closePicker(); render(); });
+  $("pkGrid").addEventListener("click", e => {
+    const b = e.target.closest("button[data-ym]"); if (!b) return;
+    const i = MONTHS.indexOf(b.dataset.ym); if (i < 0) return;
+    idx = i; closePicker(); render();
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && PICK_Y != null) closePicker(); });
+}
+
+// ---- 月を選ぶパネル ----
+let PICK_Y = null;   // パネルで表示中の年（閉じているときは null）
+function openPicker() {
+  PICK_Y = Number(MONTHS[idx].slice(0, 4));
+  $("pickerWrap").classList.remove("hidden");
+  $("monthPill").setAttribute("aria-expanded", "true");
+  const r = $("monthPill").getBoundingClientRect();
+  $("picker").style.top = Math.round(r.bottom + 10) + "px";
+  renderPicker();
+  const sel = $("pkGrid").querySelector('[aria-pressed="true"]') || $("pkNow");
+  sel.focus();
+}
+function closePicker() {
+  if (PICK_Y == null) return;
+  PICK_Y = null;
+  $("pickerWrap").classList.add("hidden");
+  $("monthPill").setAttribute("aria-expanded", "false");
+  $("monthPill").focus();
+}
+function renderPicker() {
+  const y0 = Number(MONTHS[0].slice(0, 4)), y1 = Number(MONTHS[MONTHS.length - 1].slice(0, 4));
+  PICK_Y = Math.max(y0, Math.min(y1, PICK_Y));
+  $("pkYear").textContent = PICK_Y + "年";
+  $("pkPrevY").disabled = PICK_Y <= y0;
+  $("pkNextY").disabled = PICK_Y >= y1;
+  const has = new Set(ROWS.map(r => r.ym).concat(INCOME.map(r => r.ym)));
+  const nowYm = thisYmStr(), selYm = MONTHS[idx];
+  $("pkGrid").innerHTML = Array.from({ length: 12 }, (_, k) => {
+    const ym = `${PICK_Y}-${String(k + 1).padStart(2, "0")}`;
+    const ok = MONTHS.includes(ym);
+    const mark = !ok ? "" : ym === nowYm ? "今月" : has.has(ym) ? "•" : "";
+    const label = `${PICK_Y}年${k + 1}月` + (ym === nowYm ? "（今月）" : has.has(ym) ? "（記録あり）" : "");
+    return `<button type="button" data-ym="${ym}" aria-label="${label}" aria-pressed="${ym === selYm}"${ok ? "" : " disabled"}>${k + 1}月<small>${mark}</small></button>`;
+  }).join("");
 }
 
 // ============================================================
@@ -799,7 +939,8 @@ function setTab(t) {
     $(tabs[k]).setAttribute("aria-selected", k === TAB);
     $(panes[k]).classList.toggle("hidden", k !== TAB);
   });
-  $("monthNav").classList.toggle("hidden", TAB === "year" || TAB === "fixed" || TAB === "save");   // 月の切り替えを使わないタブ
+  $("monthNav").classList.toggle("hidden", TAB === "year" || TAB === "fixed" || TAB === "save");
+  closePicker();   // 月の切り替えを使わないタブ
   history.replaceState(null, "", { dash: "#dashboard", year: "#year", fixed: "#fixed", save: "#save", list: "#list" }[TAB]);
   if (TAB === "dash") { if (trendChart) trendChart.resize(); if (catChart) catChart.resize(); }
   if (TAB === "year") renderYear();
@@ -929,9 +1070,13 @@ function renderBalance(ym, cur) {
   $("tBalSub").innerHTML = `<span>収入 ${yen(inc)}</span><span>支出 ${yen(cur.all)}</span>` +
     (bonus ? `<span style="width:100%">ボーナス ${yen(bonus)} は、この月の収支に含めていません</span>` : "");
   const pct = inc > 0 ? cur.all / inc * 100 : 0;
-  $("tUseBar").style.width = Math.min(100, pct).toFixed(1) + "%";
-  $("tUseBar").classList.toggle("over", pct > 100);
-  $("tUseText").textContent = inc > 0 ? `収入の${Math.round(pct)}%を使った` + (pct > 100 ? "（収入より多く使っています）" : "") : "";
+  const C = 2 * Math.PI * 44;
+  $("tRing").classList.toggle("hidden", !(inc > 0));
+  $("tRingArc").setAttribute("stroke-dasharray", `${(Math.min(100, pct) / 100 * C).toFixed(1)} ${C.toFixed(1)}`);
+  $("tRingArc").setAttribute("stroke", pct > 100 ? "var(--up)" : "var(--accent)");
+  $("tRingPct").textContent = Math.round(pct) + "%";
+  $("tRing").setAttribute("aria-label", `収入の${Math.round(pct)}%を使った`);
+  $("tUseText").textContent = pct > 100 ? "収入より多く使っています" : "";
 
   // B：今月あと使えるお金（今月だけ）。収入がまだなら、先月の収入で見積もる
   const box = $("tLeft");
@@ -945,9 +1090,9 @@ function renderBalance(ym, cur) {
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const daysLeft = lastDay - now.getDate() + 1;
   const perDay = left / daysLeft;
-  box.innerHTML = `<div class="left-box"><div><div class="k">今月あと使えるお金</div>
+  box.innerHTML = `<div class="left-box"><span class="wico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg></span><div><div class="k">今月あと使えるお金</div>
       <div class="lv">${left < 0 ? `<span class="up">−${yen(-left)}</span>` : yen(left)}</div></div>
-      <div class="ld">${left > 0 ? `1日あたり ${yen(perDay)}` : "使いすぎ"}<br>残り${daysLeft}日${note ? "・" + note : ""}${sav ? `<br>積立 ${yen(sav)} を引いた額` : ""}</div></div>`;
+      <div class="ld">${left > 0 ? `1日あたり ${yen(perDay)}` : "使いすぎ"}・残り${daysLeft}日${note ? "・" + note : ""}${sav ? `<br>積立 ${yen(sav)} を引いた額` : ""}</div></div>`;
 }
 
 /** D：その月の収入の一覧と比較 */
@@ -975,10 +1120,26 @@ function renderIncomeCard(ym) {
 }
 
 /** カテゴリ別の横棒1行 */
+const CAT_ICO = {
+  "固定費": '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M10 20v-5h4v5"/>',
+  "食費": '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7c0-1.5 1-2 1-3.5M13 7c0-1.5 1-2 1-3.5"/>',
+  "日用品": '<path d="M9 3h6v3H9z"/><path d="M8 6h8l1 3v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9z"/><path d="M7 12h10"/>',
+  "雑費": '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+  "車費": '<path d="M5 16V12l2-5h10l2 5v4z"/><path d="M5 12h14"/><circle cx="8" cy="17.5" r="1.5"/><circle cx="16" cy="17.5" r="1.5"/>',
+  "医療費": '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  "服・美容費": '<path d="M9 4 4 7l2 4 2-1v10h8V10l2 1 2-4-5-3a3 3 0 0 1-6 0z"/>',
+  "趣味費": '<path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4L4.2 9.7l5.4-.8z"/>',
+  "水光熱通信費": '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>',
+  "ベビー費": '<path d="M10 3h4v3h-4z"/><path d="M9 6h6l1 4v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9z"/><path d="M8 13h8"/>',
+};
+function catIcon(name) {
+  const c = catColor(name);
+  return `<span class="cico" aria-hidden="true" style="background:color-mix(in srgb, ${c} 16%, transparent);color:${c}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CAT_ICO[name] || '<circle cx="12" cy="12" r="6"/>'}</svg></span>`;
+}
 function catRow(name, v, max, delta, pct, bold) {
-  return `<div class="catrow"><div class="name">${dot(name)}${bold ? `<b>${esc(name)}</b>` : esc(name)}</div>` +
-    `<div class="bar"><b style="width:${(v / max * 100).toFixed(1)}%;background:${catColor(name)}"></b></div>` +
-    `<div class="amt">${yen(v)}${pct != null ? ` <span style="color:var(--text-secondary);font-size:11px">${pct}%</span>` : ""}${delta != null ? deltaSmall(delta) : ""}</div></div>`;
+  return `<div class="catrow">${catIcon(name)}<div class="name">${esc(name)}</div>` +
+    `<div class="amt">${yen(v)}${pct != null ? ` <span style="color:var(--text-secondary);font-size:11px;font-weight:500">${pct}%</span>` : ""}${delta != null ? deltaSmall(delta) : ""}</div>` +
+    `<div class="bar"><b style="width:${(v / max * 100).toFixed(1)}%;background:${catColor(name)}"></b></div></div>`;
 }
 /** 金額のあるカテゴリだけ並べ、0円のものは1行にまとめる */
 function catListHtml(cur, prev, withPct) {
@@ -1510,7 +1671,22 @@ function renderSaveList(now) {
 }
 
 // ダーク／ライトが切り替わったら色を塗り直す
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+function syncThemeIcon() {
+  // 月のアイコン＝ライト中、太陽のアイコン＝ダーク中
+  $("themeIco").setAttribute("d", isDark() ? "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z" : "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z");
+  $("themeBtn").setAttribute("aria-pressed", isDark());
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content", isDark() ? "#111111" : "#f4f5f7"));
+}
+$("themeBtn").addEventListener("click", () => {
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("kakeibo_theme", next); } catch (e) {}
+  syncThemeIcon(); repaint();
+});
+syncThemeIcon();
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { syncThemeIcon(); repaint(); });
+function repaint() {
   if (!MONTHS.length) return;
   if (trendChart) { trendChart.destroy(); trendChart = null; }
   if (catChart) { catChart.destroy(); catChart = null; }
@@ -1519,7 +1695,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
   if (sCumChart) { sCumChart.destroy(); sCumChart = null; }
   if (sMonChart) { sMonChart.destroy(); sMonChart = null; }
   render(); if (TAB === "year") renderYear(); if (TAB === "fixed") renderFixed(); if (TAB === "save") renderSave();
-});
+}
 </script>
 </body>
 </html>
