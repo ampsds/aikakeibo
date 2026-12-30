@@ -158,6 +158,8 @@ button:disabled { opacity: .35; cursor: default; }
 .catrow .bar b { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .catrow .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 800; }
 .catrow .amt small { display: block; font-size: 11px; font-weight: 500; }
+.catrow.plain { grid-template-columns: 1fr auto; }
+.catrow.plain .bar { grid-column: 1 / -1; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .filters input { flex: 1; min-width: 140px; }
@@ -818,6 +820,9 @@ const fixedItems = ym => FIXED.filter(f => !isSaving(f) && f.kind !== "変動" &
 const savingItems = ym => FIXED.filter(f => isSaving(f) && fixedActive(f, ym) && fixedPaidIn(f, ym));
 const savingMonth = ym => savingItems(ym).reduce((s, f) => s + f.amount, 0);
 const fixedMonth = ym => fixedItems(ym).reduce((s, f) => s + f.amount, 0);
+/** その月に払う、毎月以外（年1回・半年ごとなど）の固定費 */
+const yearlyItems = ym => fixedItems(ym).filter(f => fixedEvery(f) > 1);
+const yearlyMonth = ym => yearlyItems(ym).reduce((s, f) => s + f.amount, 0);
 /** 月あたりの金額（年1回なら12で割る） */
 const fixedPerMonth = f => f.amount / fixedEvery(f);
 const thisYmStr = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
@@ -834,8 +839,10 @@ function monthCatTotals(ym) {
   });
   const fixed = fixedMonth(ym);
   const special = specialMonth(ym);
-  // total＝家計簿の分（変動費）、all＝固定費込み、normal＝特別支出を除いたふだんの支出
-  return { sums, total, count, fixed, all: total + fixed, special, normal: total + fixed - special };
+  const yearly = yearlyMonth(ym);
+  // total＝家計簿の分（変動費）、all＝固定費込み（年払いも払った月に全額）
+  // normal＝特別支出と年払いを除いたふだんの支出（前の月・ふだんの月と比べるときに使う）
+  return { sums, total, count, fixed, all: total + fixed, special, yearly, normal: total + fixed - special - yearly };
 }
 
 /** 9カテゴリ → 表示用8スロット */
@@ -961,20 +968,22 @@ function renderTiles() {
   const parts = toSlots(cur.sums, cur.fixed).map((v, i) => ({ name: SLOT_CATS[i], v })).filter(p => p.v > 0);
   $("tSplit").innerHTML = cur.all > 0 ? parts.map(p => `<i title="${esc(p.name)} ${yen(p.v)}" style="width:${(p.v / cur.all * 100).toFixed(2)}%;background:${catColor(p.name)}"></i>`).join("") : "";
   $("tCount").innerHTML = (FIXED.length ? `<span>${dot("固定費")}固定費 ${yen(cur.fixed)}</span><span>変動費 ${yen(cur.total)}（${cur.count}件）</span>` : `<span>${cur.count}件</span>`) +
-    (cur.special ? `<span style="width:100%">うち特別支出 ${yen(cur.special)}（${ROWS.filter(r => r.ym === ym && r.special).map(r => esc(r.special.kind)).join("・")}）→ ふだんの支出 <b>${yen(cur.normal)}</b></span>` : "");
+    (cur.yearly ? `<span style="width:100%">うち年払い ${yen(cur.yearly)}（${yearlyItems(ym).map(f => esc(f.name)).join("・")}）</span>` : "") +
+    (cur.special ? `<span style="width:100%">うち特別支出 ${yen(cur.special)}（${ROWS.filter(r => r.ym === ym && r.special).map(r => esc(r.special.kind)).join("・")}）</span>` : "") +
+    (cur.yearly || cur.special ? `<span style="width:100%">→ ふだんの支出 <b>${yen(cur.normal)}</b></span>` : "");
 
   if (idx > 0) {
     const prev = monthCatTotals(MONTHS[idx - 1]);
     // 特別支出を除いた「ふだんの支出」で比べる
     const diff = cur.normal - prev.normal;
     $("tMom").innerHTML = signed(diff);
-    $("tMomSub").textContent = (prev.normal > 0 ? `${diff >= 0 ? "+" : ""}${Math.round(diff / prev.normal * 100)}%` : "前の月 ¥0") + (cur.special || prev.special ? "・特別除く" : "");
+    $("tMomSub").textContent = (prev.normal > 0 ? `${diff >= 0 ? "+" : ""}${Math.round(diff / prev.normal * 100)}%` : "前の月 ¥0") + (cur.special || prev.special || cur.yearly || prev.yearly ? "・年払い・特別除く" : "");
   } else { $("tMom").textContent = "—"; $("tMomSub").textContent = "データなし"; }
 
   // 記録のある月だけで平均する（記録をつけ忘れた月で平均が下がらないように）
   const rec = window12().map(m => monthCatTotals(m)).filter(t => t.count > 0);
   if (rec.length) {
-    const avg = rec.reduce((a, t) => a + t.normal, 0) / rec.length;   // 特別支出を除く
+    const avg = rec.reduce((a, t) => a + t.normal, 0) / rec.length;   // 特別支出・年払いを除く
     $("tAvg").textContent = yen(avg);
     $("tAvgSub").innerHTML = `今月は ${signed(cur.normal - avg)}`;
   } else { $("tAvg").textContent = "—"; $("tAvgSub").textContent = ""; }
@@ -1505,7 +1514,7 @@ function renderFixed() {
   fixedAct.forEach(f => groups[f.group] = (groups[f.group] || 0) + fixedPerMonth(f));
   const gmax = Math.max(1, ...Object.values(groups));
   $("fGroupList").innerHTML = Object.entries(groups).sort((a, b) => b[1] - a[1]).map(([g, v]) =>
-    `<div class="catrow"><div class="name">${esc(g)}</div><div class="bar"><b style="width:${(v / gmax * 100).toFixed(1)}%"></b></div><div class="amt">${yen(v)} <span style="color:var(--text-secondary);font-size:11px">${Math.round(v / perMonth * 100)}%</span></div></div>`).join("");
+    `<div class="catrow plain"><div class="name">${esc(g)}</div><div class="amt">${yen(v)} <span style="color:var(--text-secondary);font-size:11px;font-weight:500">${Math.round(v / perMonth * 100)}%</span></div><div class="bar"><b style="width:${(v / gmax * 100).toFixed(1)}%"></b></div></div>`).join("");
 
   // 今の固定費の一覧
   $("fListNote").textContent = varAct.length ? "「変動」の金額は目安です。実際の金額は家計簿（水光熱通信費など）に記録します" : "";
